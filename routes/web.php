@@ -67,6 +67,7 @@ Route::middleware(['auth', 'role:teacher'])->group(function () {
     Route::get('/teacher/quizzes/create', [QuizController::class, 'create']);
     Route::post('/teacher/quizzes', [QuizController::class, 'store']);
     Route::get('/teacher/quizzes/{id}/edit', [QuizController::class, 'edit']);
+    Route::get('/teacher/quizzes/{id}/live', [QuizController::class, 'live']);
     Route::post('/teacher/quizzes/{id}', [QuizController::class, 'update']);
     Route::post('/teacher/quizzes/{id}/deactivate', [QuizController::class, 'deactivate']);
     Route::post('/teacher/quizzes/{id}/activate', [QuizController::class, 'activate']);

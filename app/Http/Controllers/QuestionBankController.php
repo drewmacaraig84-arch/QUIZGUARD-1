@@ -99,8 +99,16 @@ class QuestionBankController extends Controller
         $request->validate([
             'bank_title' => 'required|string|max:100',
             'subject_id' => 'required|integer',
-            'file'       => 'required|file|mimes:docx,pdf,txt|max:5120',
+            'file'       => 'required|file|max:5120',
         ]);
+
+        $uploadedFile = $request->file('file');
+        $ext          = strtolower($uploadedFile->getClientOriginalExtension());
+        if (!in_array($ext, ['docx', 'pdf', 'txt', 'gift'], true)) {
+            return back()
+                ->withErrors(['file' => 'The file must be a .docx, .pdf, .txt, or .gift file.'])
+                ->withInput();
+        }
 
         // Verify the chosen subject belongs to this teacher.
         $subject = Subject::where('subject_id', $request->subject_id)
@@ -108,8 +116,8 @@ class QuestionBankController extends Controller
             ->where('status', 'active')
             ->firstOrFail();
 
-        $text      = $this->extractText($request->file('file'));
-        $questions = $this->readQuestions($text);
+        $text      = $this->extractText($uploadedFile);
+        $questions = $this->readQuestions($text, $ext === 'gift');
 
         if (count($questions) === 0) {
             return back()
@@ -220,7 +228,7 @@ class QuestionBankController extends Controller
         $path = $file->getRealPath();
         $ext  = strtolower($file->getClientOriginalExtension());
 
-        if ($ext === 'txt') {
+        if (in_array($ext, ['txt', 'gift'], true)) {
             return (string) file_get_contents($path);
         }
 
@@ -309,10 +317,18 @@ class QuestionBankController extends Controller
         return false;
     }
 
-    // Parse extracted text into formatted questions, options, and answers.
-    private function readQuestions($text)
+    // Parse extracted text into formatted questions, options, and answers (supports Q:/ANSWER: and Moodle GIFT).
+    private function readQuestions($text, bool $forceGift = false)
     {
-        $text      = str_replace(["\r\n", "\r"], "\n", $text);
+        $text = str_replace(["\r\n", "\r"], "\n", (string) $text);
+
+        if ($forceGift || preg_match('/\{[^}]*(?:=|~|\bTRUE\b|\bFALSE\b|\bT\b|\bF\b)[^}]*\}/is', $text)) {
+            $giftQuestions = $this->readGiftQuestions($text);
+            if (!empty($giftQuestions)) {
+                return $giftQuestions;
+            }
+        }
+
         $questions = [];
         $current   = null;
 
@@ -349,5 +365,116 @@ class QuestionBankController extends Controller
         }
 
         return $questions;
+    }
+
+    // Parse Moodle GIFT format (::Title::Question { ~wrong =correct ... }).
+    private function readGiftQuestions(string $text): array
+    {
+        // Remove // comment lines
+        $clean = preg_replace('/^\s*\/\/.*$/m', '', $text);
+        $clean = trim((string) $clean);
+        if ($clean === '') {
+            return [];
+        }
+
+        $questions = [];
+        // Split into blocks ending with a { ... } answer group
+        if (!preg_match_all('/(?:^|\n)\s*(?:::(?:[^:]|:[^:])*?::\s*)?(.+?)\s*\{([^}]*)\}/s', $clean, $blocks, PREG_SET_ORDER)) {
+            return [];
+        }
+
+        foreach ($blocks as $block) {
+            $stemRaw   = trim(preg_replace('/\s+/', ' ', $block[1]));
+            $answerRaw = trim($block[2]);
+
+            // Strip any leading ::Title:: if still present and unescape GIFT characters
+            $stemRaw = preg_replace('/^::.*?::\s*/s', '', $stemRaw);
+            $stem    = $this->unescapeGift($stemRaw);
+            if ($stem === '' || $answerRaw === '') {
+                continue;
+            }
+
+            $upper = strtoupper(trim($answerRaw));
+
+            // True / False: {T}, {TRUE}, {F}, {FALSE}
+            if (in_array($upper, ['T', 'TRUE', 'F', 'FALSE'], true)) {
+                $questions[] = [
+                    'text'    => $stem,
+                    'options' => ['A' => 'True', 'B' => 'False'],
+                    'answer'  => str_starts_with($upper, 'T') ? 'A' : 'B',
+                    'points'  => 1,
+                ];
+                continue;
+            }
+
+            // Multiple choice (~wrong / =correct) or Short answer (=answer)
+            if (preg_match_all('/([~=])\s*([^~=]+)/s', $answerRaw, $items, PREG_SET_ORDER)) {
+                $hasTilde = str_contains($answerRaw, '~');
+
+                // Pure short answer / identification (only '=' entries, no '~')
+                if (!$hasTilde && count($items) >= 1) {
+                    $ans = $this->cleanGiftOption($items[0][2]);
+                    if ($ans !== '') {
+                        $questions[] = [
+                            'text'    => $stem,
+                            'options' => [],
+                            'answer'  => $ans,
+                            'points'  => 1,
+                        ];
+                    }
+                    continue;
+                }
+
+                $options = [];
+                $correct = '';
+                $idx     = 0;
+
+                foreach ($items as $item) {
+                    $marker = $item[1];
+                    $label  = $this->cleanGiftOption($item[2]);
+                    if ($label === '' || $idx >= 26) {
+                        continue;
+                    }
+                    $letter           = chr(65 + $idx);
+                    $options[$letter] = $label;
+                    if ($marker === '=' && $correct === '') {
+                        $correct = $letter;
+                    }
+                    $idx++;
+                }
+
+                if (!empty($options) && $correct !== '') {
+                    $questions[] = [
+                        'text'    => $stem,
+                        'options' => $options,
+                        'answer'  => $correct,
+                        'points'  => 1,
+                    ];
+                }
+            }
+        }
+
+        return $questions;
+    }
+
+    private function cleanGiftOption(string $raw): string
+    {
+        // Strip optional #feedback and %weight% prefix
+        $noFeedback = preg_replace('/#.*$/s', '', $raw);
+        $noWeight   = preg_replace('/^\s*%[^%]+%\s*/', '', (string) $noFeedback);
+        return trim(preg_replace('/\s+/', ' ', $this->unescapeGift((string) $noWeight)));
+    }
+
+    private function unescapeGift(string $value): string
+    {
+        return strtr($value, [
+            '\~' => '~',
+            '\=' => '=',
+            '\{' => '{',
+            '\}' => '}',
+            '\:' => ':',
+            '\#' => '#',
+            '\n' => ' ',
+        ]);
     }
 }

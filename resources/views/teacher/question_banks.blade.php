@@ -44,9 +44,9 @@
                     </select>
 
                     <div>
-                        <p class="text-[11px] text-slate-500 mb-1">Upload .docx, .pdf, or .txt (Format: Q:, A.-D., ANSWER:)
+                        <p class="text-[11px] text-slate-500 mb-1">Upload .docx, .pdf, .txt, or .gift (Q:/ANSWER: or Moodle GIFT)
                         </p>
-                        <input type="file" name="file" accept=".docx,.pdf,.txt" required class="text-xs w-full">
+                        <input type="file" name="file" accept=".docx,.pdf,.txt,.gift" required class="text-xs w-full">
                     </div>
 
                     <button type="submit"
