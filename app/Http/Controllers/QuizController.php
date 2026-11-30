@@ -194,9 +194,29 @@ class QuizController extends Controller
 
                     $newCorrect = trim((string) ($edited['correct_answers'] ?? ''));
                     if ($newCorrect !== '') {
-                        $updatePayload['correct_answers'] = $sq->question_type === 'multiple_choice'
+                        $updatePayload['correct_answers'] = ($sq->question_type === 'multiple_choice' && strlen($newCorrect) === 1)
                             ? strtoupper($newCorrect)
                             : $newCorrect;
+                    }
+
+                    if ($sq->question_type === 'multiple_choice' && !empty($edited['options']) && is_array($edited['options'])) {
+                        $existingOpts = json_decode((string) ($sq->options ?? ''), true);
+                        $wasList = is_array($existingOpts) && array_is_list($existingOpts);
+                        $cleanOptions = [];
+
+                        foreach ($edited['options'] as $optKey => $optVal) {
+                            $val = trim((string) $optVal);
+                            if ($val !== '') {
+                                if ($wasList) {
+                                    $cleanOptions[] = $val;
+                                } else {
+                                    $cleanOptions[strtoupper((string) $optKey)] = $val;
+                                }
+                            }
+                        }
+                        if (count($cleanOptions) >= 2) {
+                            $updatePayload['options'] = json_encode($cleanOptions);
+                        }
                     }
 
                     if ($sq->question_type === 'multiple_choice' && !empty($edited['options']) && is_array($edited['options'])) {

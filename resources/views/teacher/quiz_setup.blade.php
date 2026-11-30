@@ -44,13 +44,16 @@
             <div>
                 <p class="text-xs text-slate-400">Quizzes / Setup</p>
                 <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Quiz Setup</h1>
-                <p class="text-xs text-slate-500 mt-1">Build questions from scratch or pick an existing question bank with live preview.</p>
+                <p class="text-xs text-slate-500 mt-1">Build questions from scratch or pick an existing question bank with
+                    live preview.</p>
             </div>
             <div class="flex items-center gap-3">
-                <a href="{{ url('/teacher/quizzes') }}" class="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium transition">
+                <a href="{{ url('/teacher/quizzes') }}"
+                    class="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium transition">
                     Cancel
                 </a>
-                <button type="submit" @disabled($sections->isEmpty() || $subjects->isEmpty()) class="px-5 py-2 bg-[#11422d] hover:bg-[#0d3423] disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition shadow-xs">
+                <button type="submit" @disabled($sections->isEmpty() || $subjects->isEmpty())
+                    class="px-5 py-2 bg-[#11422d] hover:bg-[#0d3423] disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition shadow-xs">
                     ✓ Publish Quiz
                 </button>
             </div>
@@ -58,20 +61,24 @@
 
         <!-- Mode Switcher -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-            <button type="button" data-mode="manual" class="mode-btn text-left p-4 rounded-2xl border-2 transition bg-white shadow-xs">
+            <button type="button" data-mode="manual"
+                class="mode-btn text-left p-4 rounded-2xl border-2 transition bg-white shadow-xs">
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold text-slate-900">Build Questions from Scratch</span>
                     <span class="mode-badge text-[10px] font-semibold px-2.5 py-0.5 rounded-full">Manual</span>
                 </div>
-                <p class="text-xs text-slate-500 mt-1">Add Multiple Choice or Identification questions directly right here—no question bank needed.</p>
+                <p class="text-xs text-slate-500 mt-1">Add Multiple Choice or Identification questions directly right
+                    here—no question bank needed.</p>
             </button>
 
-            <button type="button" data-mode="bank" class="mode-btn text-left p-4 rounded-2xl border-2 transition bg-white shadow-xs">
+            <button type="button" data-mode="bank"
+                class="mode-btn text-left p-4 rounded-2xl border-2 transition bg-white shadow-xs">
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold text-slate-900">Use an Existing Question Bank</span>
                     <span class="mode-badge text-[10px] font-semibold px-2.5 py-0.5 rounded-full">With Preview</span>
                 </div>
-                <p class="text-xs text-slate-500 mt-1">Pick one of your uploaded banks and preview how the quiz questions will be set up.</p>
+                <p class="text-xs text-slate-500 mt-1">Pick one of your uploaded banks and preview how the quiz questions
+                    will be set up.</p>
             </button>
         </div>
 
@@ -86,7 +93,8 @@
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Quiz Title</label>
                             <input type="text" name="title" id="quizTitleInput" maxlength="100" required
-                                value="{{ old('title') }}" placeholder="e.g. Midterm Review Quiz" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('title') }}" placeholder="e.g. Midterm Review Quiz"
+                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
 
                         <div>
@@ -97,7 +105,8 @@
                                         class="underline font-semibold">Create a section first</a>.
                                 </p>
                             @else
-                                <select name="section_id" id="sectionSelect" required class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white">
+                                <select name="section_id" id="sectionSelect" required
+                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white">
                                     @foreach ($sections as $section)
                                         <option value="{{ $section->section_id }}"
                                             data-subject-id="{{ $section->subject_id }}"
@@ -127,7 +136,8 @@
                                         class="underline font-semibold">Create a subject first</a>.
                                 </p>
                             @else
-                                <select name="subject_id" id="manualSubjectSelect" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white">
+                                <select name="subject_id" id="manualSubjectSelect"
+                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white">
                                     @foreach ($subjects as $subject)
                                         <option value="{{ $subject->subject_id }}"
                                             {{ old('subject_id') == $subject->subject_id ? 'selected' : '' }}>
@@ -139,7 +149,8 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Questions Added</label>
-                            <div id="manualCountBadge" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-700 font-medium">
+                            <div id="manualCountBadge"
+                                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-700 font-medium">
                                 0 questions (0 pts total)
                             </div>
                         </div>
@@ -150,12 +161,14 @@
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Question Bank</label>
                             @if ($banks->isEmpty())
-                                <div class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                                <div
+                                    class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                                     No banks uploaded yet. <a href="{{ url('/teacher/question-banks') }}"
                                         class="underline font-semibold">Upload one</a> or switch to "Build from Scratch".
                                 </div>
                             @else
-                                <select name="bank_id" id="bankSelect" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white">
+                                <select name="bank_id" id="bankSelect"
+                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white">
                                     @foreach ($banks as $bank)
                                         <option value="{{ $bank->bank_id }}"
                                             {{ old('bank_id') == $bank->bank_id ? 'selected' : '' }}>
@@ -166,8 +179,10 @@
                             @endif
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-1">Number of Questions to Pull</label>
-                            <input type="number" min="1" name="number_of_questions" id="bankQuestionCountInput" value="{{ old('number_of_questions', 10) }}"
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Number of Questions to
+                                Pull</label>
+                            <input type="number" min="1" name="number_of_questions" id="bankQuestionCountInput"
+                                value="{{ old('number_of_questions', 10) }}"
                                 class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                     </div>
@@ -176,22 +191,26 @@
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Time Limit (min)</label>
                             <input type="number" min="1" required name="time_limit_min" id="timeLimitInput"
-                                value="{{ old('time_limit_min', 30) }}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('time_limit_min', 30) }}"
+                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Per Question (sec)</label>
                             <input type="number" min="5" name="time_per_question_sec" id="timePerQuestionInput"
-                                value="{{ old('time_per_question_sec') }}" placeholder="Optional" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('time_per_question_sec') }}" placeholder="Optional"
+                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Passing Score (pts)</label>
                             <input type="number" min="1" required name="passing_score" id="passingScoreInput"
-                                value="{{ old('passing_score', 1) }}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('passing_score', 1) }}"
+                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Attempts Allowed</label>
                             <input type="number" min="1" required name="attempts_allowed"
-                                value="{{ old('attempts_allowed', 1) }}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('attempts_allowed', 1) }}"
+                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                     </div>
 
@@ -199,12 +218,14 @@
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Opens At</label>
                             <input type="datetime-local" required name="open_at" id="openAtInput"
-                                value="{{ old('open_at') }}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('open_at') }}"
+                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Closes At</label>
                             <input type="datetime-local" required name="closed_at" id="closedAtInput"
-                                value="{{ old('closed_at') }}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('closed_at') }}"
+                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                     </div>
                 </div>
@@ -217,10 +238,12 @@
                             <p class="text-xs text-slate-500">Add and configure each question directly below.</p>
                         </div>
                         <div class="flex items-center gap-2">
-                            <button type="button" id="addMcBtn" class="px-3.5 py-2 bg-[#11422d] hover:bg-[#0d3423] text-white rounded-xl text-xs font-medium transition">
+                            <button type="button" id="addMcBtn"
+                                class="px-3.5 py-2 bg-[#11422d] hover:bg-[#0d3423] text-white rounded-xl text-xs font-medium transition">
                                 + Multiple Choice
                             </button>
-                            <button type="button" id="addIdBtn" class="px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium transition">
+                            <button type="button" id="addIdBtn"
+                                class="px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium transition">
                                 + Identification
                             </button>
                         </div>
@@ -235,12 +258,15 @@
                 <div id="bankPreviewSection" class="hidden space-y-4">
                     <div id="bankTransmutationBanner" class="rounded-2xl border px-4 py-3 text-xs font-semibold"></div>
                     <div class="bg-white rounded-2xl border border-slate-100 shadow-xs p-6">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4 mb-4">
+                        <div
+                            class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4 mb-4">
                             <div>
                                 <h2 class="text-base font-bold text-slate-900">Quiz Setup Preview</h2>
-                                <p id="previewSubtitle" class="text-xs text-slate-500 mt-0.5">Select a question bank to preview how the quiz will be set up.</p>
+                                <p id="previewSubtitle" class="text-xs text-slate-500 mt-0.5">Select a question bank to
+                                    preview how the quiz will be set up.</p>
                             </div>
-                            <span id="previewOrderTag" class="self-start sm:self-auto px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span id="previewOrderTag"
+                                class="self-start sm:self-auto px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 Shuffled Questions & Choices
                             </span>
                         </div>
@@ -368,6 +394,42 @@
                     .replace(/</g, '&lt;')
                     .replace(/>/g, '&gt;')
                     .replace(/"/g, '&quot;');
+            }
+
+            // Match correct answer against keys, indices, or option text.
+            function isBankOptionCorrect(letter, text, rawCorrect) {
+                let acceptedList = [];
+                if (Array.isArray(rawCorrect)) {
+                    acceptedList = rawCorrect;
+                } else {
+                    const str = String(rawCorrect ?? '').trim();
+                    if (str.startsWith('[')) {
+                        try {
+                            const parsed = JSON.parse(str);
+                            acceptedList = Array.isArray(parsed) ? parsed : [str];
+                        } catch (e) {
+                            acceptedList = [str];
+                        }
+                    } else {
+                        acceptedList = [str];
+                    }
+                }
+
+                const cleanKey = String(letter ?? '').trim().toLowerCase();
+                const cleanText = String(text ?? '').trim().toLowerCase();
+
+                return acceptedList.some(item => {
+                    const acc = String(item ?? '').trim().toLowerCase();
+                    if (!acc) return false;
+                    if (cleanKey === acc || cleanText === acc) return true;
+                    if (/^[a-z]$/.test(acc) && /^[0-9]+$/.test(cleanKey)) {
+                        return String(acc.charCodeAt(0) - 97) === cleanKey;
+                    }
+                    if (/^[0-9]+$/.test(acc) && /^[a-z]$/.test(cleanKey)) {
+                        return String.fromCharCode(97 + Number(acc)) === cleanKey;
+                    }
+                    return false;
+                });
             }
 
             // Validate total quiz points against SIT transmutation table
@@ -556,14 +618,14 @@
                         <p class="text-[11px] font-semibold text-slate-500">Answer Choices (select the correct answer)</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             ${['A', 'B', 'C', 'D'].map(letter => `
-                                            <label class="mc-row flex items-center gap-2 p-2 rounded-xl border ${correct === letter ? 'border-emerald-400 bg-emerald-50/50' : 'border-slate-200'}">
-                                                <input type="radio" class="mc-radio" name="questions[${idx}][correct_radio]" value="${letter}" ${correct === letter ? 'checked' : ''}>
-                                                <span class="text-xs font-bold text-slate-600 w-4">${letter}.</span>
-                                                <input type="text" name="questions[${idx}][options][${letter}]" value="${escapeHtml(options[letter] || '')}"
-                                                    placeholder="Choice ${letter}${letter === 'C' || letter === 'D' ? ' (optional)' : ''}"
-                                                    class="mc-opt flex-1 bg-transparent text-xs focus:outline-none">
-                                            </label>
-                                        `).join('')}
+                                                    <label class="mc-row flex items-center gap-2 p-2 rounded-xl border ${correct === letter ? 'border-emerald-400 bg-emerald-50/50' : 'border-slate-200'}">
+                                                        <input type="radio" class="mc-radio" name="questions[${idx}][correct_radio]" value="${letter}" ${correct === letter ? 'checked' : ''}>
+                                                        <span class="text-xs font-bold text-slate-600 w-4">${letter}.</span>
+                                                        <input type="text" name="questions[${idx}][options][${letter}]" value="${escapeHtml(options[letter] || '')}"
+                                                            placeholder="Choice ${letter}${letter === 'C' || letter === 'D' ? ' (optional)' : ''}"
+                                                            class="mc-opt flex-1 bg-transparent text-xs focus:outline-none">
+                                                    </label>
+                                                `).join('')}
                         </div>
                     </div>
 
@@ -663,7 +725,8 @@
                     validateQuizTransmutationPoints(previewPts);
                 }
 
-                previewSubtitle.textContent = `${bank.title} (${bank.subject}) — pulling ${requested} of ${bank.questions.length} questions (${previewPts} pts)`;
+                previewSubtitle.textContent =
+                    `${bank.title} (${bank.subject}) — pulling ${requested} of ${bank.questions.length} questions (${previewPts} pts)`;
                 updateSummary();
             }
 
@@ -714,31 +777,40 @@
                     let editFieldsHtml = '';
 
                     if (isMc && q.options) {
+                        const isNumericKeys = Object.keys(q.options).every(k => /^[0-9]+$/.test(String(k)));
+
                         bodyHtml = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">` +
                             Object.entries(q.options).map(([letter, text]) => {
-                                const isCorrect = letter.toUpperCase() === String(q.correct_answers).toUpperCase();
+                                const isCorrect = isBankOptionCorrect(letter, text, q.correct_answers);
+                                const displayKey = isNumericKeys ? String.fromCharCode(65 + Number(
+                                    letter)) : letter;
                                 return `<div class="px-3 py-1.5 rounded-lg text-xs border ${isCorrect ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-semibold' : 'bg-slate-50 border-slate-200 text-slate-600'}">
-                                    ${escapeHtml(letter)}. ${escapeHtml(text)} ${isCorrect ? '✓' : ''}
+                                    ${escapeHtml(displayKey)}. ${escapeHtml(text)} ${isCorrect ? '✓' : ''}
                                 </div>`;
                             }).join('') + `</div>`;
 
                         editFieldsHtml = `
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                ${Object.entries(q.options).map(([letter, text]) => `
-                                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/50 text-xs">
-                                        <input type="radio" class="bank-edit-mc-correct" name="bank_correct_radio_${qId}" value="${escapeHtml(letter)}"
-                                            ${letter.toUpperCase() === String(q.correct_answers).toUpperCase() ? 'checked' : ''} ${disabledAttr}>
-                                        <span class="font-bold text-slate-600">${escapeHtml(letter)}.</span>
-                                        <input type="text" class="bank-edit-opt flex-1 bg-transparent focus:outline-none"
-                                            name="bank_questions[${qId}][options][${escapeHtml(letter)}]"
-                                            data-qidx="${idx}" data-letter="${escapeHtml(letter)}"
-                                            value="${escapeHtml(text)}" ${disabledAttr}>
-                                    </label>
-                                `).join('')}
+                                ${Object.entries(q.options).map(([letter, text]) => {
+                                    const isCorrect = isBankOptionCorrect(letter, text, q.correct_answers);
+                                    const displayKey = isNumericKeys ? String.fromCharCode(65 + Number(letter)) : letter;
+                                    const radioVal = isNumericKeys ? text : letter;
+                                    return `
+                                        <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/50 text-xs">
+                                            <input type="radio" class="bank-edit-mc-correct" name="bank_correct_radio_${qId}"
+                                                value="${escapeHtml(radioVal)}" data-numeric="${isNumericKeys ? '1' : '0'}"
+                                                ${isCorrect ? 'checked' : ''} ${disabledAttr}>
+                                            <span class="font-bold text-slate-600">${escapeHtml(displayKey)}.</span>
+                                            <input type="text" class="bank-edit-opt flex-1 bg-transparent focus:outline-none"
+                                                name="bank_questions[${qId}][options][${escapeHtml(letter)}]"
+                                                data-qidx="${idx}" data-letter="${escapeHtml(letter)}"
+                                                value="${escapeHtml(text)}" ${disabledAttr}>
+                                        </label>`;
+                                }).join('')}
                             </div>
                             <input type="hidden" class="bank-edit-correct-hidden"
                                 name="bank_questions[${qId}][correct_answers]"
-                                value="${escapeHtml(q.correct_answers)}" ${disabledAttr}>
+                                value="${escapeHtml(Array.isArray(q.correct_answers) ? (q.correct_answers[0] ?? '') : q.correct_answers)}" ${disabledAttr}>
                         `;
                     } else {
                         bodyHtml = `<p class="mt-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 inline-block px-2.5 py-1 rounded-lg font-medium">
@@ -768,19 +840,19 @@
                                 </div>
                                 <div class="flex items-center gap-2">
                                     ${included ? `
-                                        <button type="button" class="bank-toggle-edit px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-600 cursor-pointer">
-                                            Edit
-                                        </button>
-                                        <div class="flex items-center gap-1">
-                                            <input type="number" min="1" required
-                                                name="bank_questions[${qId}][points]"
-                                                data-qidx="${idx}"
-                                                value="${q.points}"
-                                                ${disabledAttr}
-                                                class="bank-q-points w-14 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold text-center text-slate-800 focus:border-[#11422d] focus:outline-none">
-                                            <span class="text-[11px] font-semibold text-slate-500">pts</span>
-                                        </div>
-                                    ` : `<span class="text-[11px] font-semibold text-slate-500">${q.points} pt${q.points > 1 ? 's' : ''}</span>`}
+                                                <button type="button" class="bank-toggle-edit px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                                                    Edit
+                                                </button>
+                                                <div class="flex items-center gap-1">
+                                                    <input type="number" min="1" required
+                                                        name="bank_questions[${qId}][points]"
+                                                        data-qidx="${idx}"
+                                                        value="${q.points}"
+                                                        ${disabledAttr}
+                                                        class="bank-q-points w-14 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold text-center text-slate-800 focus:border-[#11422d] focus:outline-none">
+                                                    <span class="text-[11px] font-semibold text-slate-500">pts</span>
+                                                </div>
+                                            ` : `<span class="text-[11px] font-semibold text-slate-500">${q.points} pt${q.points > 1 ? 's' : ''}</span>`}
                                 </div>
                             </div>
 
@@ -790,15 +862,15 @@
                             </div>
 
                             ${included ? `
-                                <div class="bank-edit-mode hidden space-y-3 mt-2 pt-2 border-t border-slate-100">
-                                    <div>
-                                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Question Prompt</label>
-                                        <textarea rows="2" class="bank-edit-text w-full border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
-                                            name="bank_questions[${qId}][question_text]" data-qidx="${idx}" ${disabledAttr}>${escapeHtml(q.question_text)}</textarea>
-                                    </div>
-                                    ${editFieldsHtml}
-                                </div>
-                            ` : ''}
+                                        <div class="bank-edit-mode hidden space-y-3 mt-2 pt-2 border-t border-slate-100">
+                                            <div>
+                                                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Question Prompt</label>
+                                                <textarea rows="2" class="bank-edit-text w-full border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
+                                                    name="bank_questions[${qId}][question_text]" data-qidx="${idx}" ${disabledAttr}>${escapeHtml(q.question_text)}</textarea>
+                                            </div>
+                                            ${editFieldsHtml}
+                                        </div>
+                                    ` : ''}
                         </div>
                     `;
                 }).join('');
@@ -809,6 +881,7 @@
 
             // Sync inline edits in preview back to bank data.
             function bindBankPreviewEvents(bank, requested) {
+                // Toggle inline edit fields on preview question cards.
                 previewList.querySelectorAll('.bank-toggle-edit').forEach(btn => {
                     btn.addEventListener('click', () => {
                         const card = btn.closest('.bank-preview-card');
@@ -852,6 +925,19 @@
                         const letter = inp.dataset.letter;
                         if (bank.questions[idx]?.options) {
                             bank.questions[idx].options[letter] = inp.value;
+                        }
+                        const row = inp.closest('label');
+                        const radio = row?.querySelector('.bank-edit-mc-correct');
+                        if (radio && radio.dataset.numeric === '1') {
+                            radio.value = inp.value;
+                            if (radio.checked) {
+                                const card = inp.closest('.bank-preview-card');
+                                const hidden = card?.querySelector('.bank-edit-correct-hidden');
+                                if (hidden) hidden.value = inp.value;
+                                if (bank.questions[idx]) {
+                                    bank.questions[idx].correct_answers = inp.value;
+                                }
+                            }
                         }
                     });
                 });
@@ -943,7 +1029,8 @@
                 const check = validateQuizTransmutationPoints(totalForMode);
                 if (!check.isValid) {
                     e.preventDefault();
-                    const activeBanner = modeInput.value === 'bank' ? bankTransmutationBanner : transmutationBanner;
+                    const activeBanner = modeInput.value === 'bank' ? bankTransmutationBanner :
+                        transmutationBanner;
                     activeBanner?.scrollIntoView({
                         behavior: 'smooth',
                         block: 'center'
