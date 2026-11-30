@@ -125,6 +125,14 @@
                                             </svg>
                                         </a>
 
+                                        <a href="{{ url('/teacher/quizzes/' . $quiz->quiz_id . '/live') }}"
+                                            class="inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:text-rose-800 transition">
+                                            @if ($isOpen)
+                                                <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
+                                            @endif
+                                            <span>Live</span>
+                                        </a>
+
                                         <a href="{{ url('/teacher/quizzes/' . $quiz->quiz_id . '/results') }}"
                                             class="text-xs font-bold text-emerald-700 hover:text-emerald-900 transition">
                                             Results

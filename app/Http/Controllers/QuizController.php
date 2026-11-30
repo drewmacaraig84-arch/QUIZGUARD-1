@@ -539,4 +539,17 @@ class QuizController extends Controller
 
         return redirect('/teacher/quizzes')->with('success', 'Quiz activated.');
     }
+
+    // Display the live quiz monitoring UI preview
+    public function live($id)
+    {
+        $quiz = Quiz::with(['subject', 'section'])
+            ->where('quiz_id', $id)
+            ->where('teacher_id', Auth::id())
+            ->firstOrFail();
+
+        return view('teacher.live_monitor', [
+            'quiz' => $quiz,
+        ]);
+    }
 }
