@@ -44,16 +44,13 @@
             <div>
                 <p class="text-xs text-slate-400">Quizzes / Setup</p>
                 <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Quiz Setup</h1>
-                <p class="text-xs text-slate-500 mt-1">Build questions from scratch or pick an existing question bank with
-                    live preview.</p>
+                <p class="text-xs text-slate-500 mt-1">Build questions from scratch or pick an existing question bank with live preview.</p>
             </div>
             <div class="flex items-center gap-3">
-                <a href="{{ url('/teacher/quizzes') }}"
-                    class="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium transition">
+                <a href="{{ url('/teacher/quizzes') }}" class="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium transition">
                     Cancel
                 </a>
-                <button type="submit" @disabled($sections->isEmpty() || $subjects->isEmpty())
-                    class="px-5 py-2 bg-[#11422d] hover:bg-[#0d3423] disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition shadow-xs">
+                <button type="submit" @disabled($sections->isEmpty() || $subjects->isEmpty()) class="px-5 py-2 bg-[#11422d] hover:bg-[#0d3423] disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition shadow-xs">
                     ✓ Publish Quiz
                 </button>
             </div>
@@ -61,24 +58,20 @@
 
         <!-- Mode Switcher -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-            <button type="button" data-mode="manual"
-                class="mode-btn text-left p-4 rounded-2xl border-2 transition bg-white shadow-xs">
+            <button type="button" data-mode="manual" class="mode-btn text-left p-4 rounded-2xl border-2 transition bg-white shadow-xs">
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold text-slate-900">Build Questions from Scratch</span>
                     <span class="mode-badge text-[10px] font-semibold px-2.5 py-0.5 rounded-full">Manual</span>
                 </div>
-                <p class="text-xs text-slate-500 mt-1">Add Multiple Choice or Identification questions directly right
-                    here—no question bank needed.</p>
+                <p class="text-xs text-slate-500 mt-1">Add Multiple Choice or Identification questions directly right here—no question bank needed.</p>
             </button>
 
-            <button type="button" data-mode="bank"
-                class="mode-btn text-left p-4 rounded-2xl border-2 transition bg-white shadow-xs">
+            <button type="button" data-mode="bank" class="mode-btn text-left p-4 rounded-2xl border-2 transition bg-white shadow-xs">
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold text-slate-900">Use an Existing Question Bank</span>
                     <span class="mode-badge text-[10px] font-semibold px-2.5 py-0.5 rounded-full">With Preview</span>
                 </div>
-                <p class="text-xs text-slate-500 mt-1">Pick one of your uploaded banks and preview how the quiz questions
-                    will be set up.</p>
+                <p class="text-xs text-slate-500 mt-1">Pick one of your uploaded banks and preview how the quiz questions will be set up.</p>
             </button>
         </div>
 
@@ -93,8 +86,7 @@
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Quiz Title</label>
                             <input type="text" name="title" id="quizTitleInput" maxlength="100" required
-                                value="{{ old('title') }}" placeholder="e.g. Midterm Review Quiz"
-                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('title') }}" placeholder="e.g. Midterm Review Quiz" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
 
                         <div>
@@ -105,8 +97,7 @@
                                         class="underline font-semibold">Create a section first</a>.
                                 </p>
                             @else
-                                <select name="section_id" id="sectionSelect" required
-                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white">
+                                <select name="section_id" id="sectionSelect" required class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white">
                                     @foreach ($sections as $section)
                                         <option value="{{ $section->section_id }}"
                                             data-subject-id="{{ $section->subject_id }}"
@@ -136,8 +127,7 @@
                                         class="underline font-semibold">Create a subject first</a>.
                                 </p>
                             @else
-                                <select name="subject_id" id="manualSubjectSelect"
-                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white">
+                                <select name="subject_id" id="manualSubjectSelect" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white">
                                     @foreach ($subjects as $subject)
                                         <option value="{{ $subject->subject_id }}"
                                             {{ old('subject_id') == $subject->subject_id ? 'selected' : '' }}>
@@ -149,8 +139,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Questions Added</label>
-                            <div id="manualCountBadge"
-                                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-700 font-medium">
+                            <div id="manualCountBadge" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-700 font-medium">
                                 0 questions (0 pts total)
                             </div>
                         </div>
@@ -161,14 +150,12 @@
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Question Bank</label>
                             @if ($banks->isEmpty())
-                                <div
-                                    class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                                <div class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                                     No banks uploaded yet. <a href="{{ url('/teacher/question-banks') }}"
                                         class="underline font-semibold">Upload one</a> or switch to "Build from Scratch".
                                 </div>
                             @else
-                                <select name="bank_id" id="bankSelect"
-                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white">
+                                <select name="bank_id" id="bankSelect" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white">
                                     @foreach ($banks as $bank)
                                         <option value="{{ $bank->bank_id }}"
                                             {{ old('bank_id') == $bank->bank_id ? 'selected' : '' }}>
@@ -179,10 +166,8 @@
                             @endif
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-1">Number of Questions to
-                                Pull</label>
-                            <input type="number" min="1" name="number_of_questions" id="bankQuestionCountInput"
-                                value="{{ old('number_of_questions', 10) }}"
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Number of Questions to Pull</label>
+                            <input type="number" min="1" name="number_of_questions" id="bankQuestionCountInput" value="{{ old('number_of_questions', 10) }}"
                                 class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                     </div>
@@ -191,26 +176,22 @@
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Time Limit (min)</label>
                             <input type="number" min="1" required name="time_limit_min" id="timeLimitInput"
-                                value="{{ old('time_limit_min', 30) }}"
-                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('time_limit_min', 30) }}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Per Question (sec)</label>
                             <input type="number" min="5" name="time_per_question_sec" id="timePerQuestionInput"
-                                value="{{ old('time_per_question_sec') }}" placeholder="Optional"
-                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('time_per_question_sec') }}" placeholder="Optional" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Passing Score (pts)</label>
                             <input type="number" min="1" required name="passing_score" id="passingScoreInput"
-                                value="{{ old('passing_score', 1) }}"
-                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('passing_score', 1) }}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Attempts Allowed</label>
                             <input type="number" min="1" required name="attempts_allowed"
-                                value="{{ old('attempts_allowed', 1) }}"
-                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('attempts_allowed', 1) }}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                     </div>
 
@@ -218,14 +199,12 @@
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Opens At</label>
                             <input type="datetime-local" required name="open_at" id="openAtInput"
-                                value="{{ old('open_at') }}"
-                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('open_at') }}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Closes At</label>
                             <input type="datetime-local" required name="closed_at" id="closedAtInput"
-                                value="{{ old('closed_at') }}"
-                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                value="{{ old('closed_at') }}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
                         </div>
                     </div>
                 </div>
@@ -238,12 +217,10 @@
                             <p class="text-xs text-slate-500">Add and configure each question directly below.</p>
                         </div>
                         <div class="flex items-center gap-2">
-                            <button type="button" id="addMcBtn"
-                                class="px-3.5 py-2 bg-[#11422d] hover:bg-[#0d3423] text-white rounded-xl text-xs font-medium transition">
+                            <button type="button" id="addMcBtn" class="px-3.5 py-2 bg-[#11422d] hover:bg-[#0d3423] text-white rounded-xl text-xs font-medium transition">
                                 + Multiple Choice
                             </button>
-                            <button type="button" id="addIdBtn"
-                                class="px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium transition">
+                            <button type="button" id="addIdBtn" class="px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium transition">
                                 + Identification
                             </button>
                         </div>
@@ -256,16 +233,14 @@
 
                 <!-- BANK MODE: Live Quiz Setup Preview -->
                 <div id="bankPreviewSection" class="hidden space-y-4">
+                    <div id="bankTransmutationBanner" class="rounded-2xl border px-4 py-3 text-xs font-semibold"></div>
                     <div class="bg-white rounded-2xl border border-slate-100 shadow-xs p-6">
-                        <div
-                            class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4 mb-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4 mb-4">
                             <div>
                                 <h2 class="text-base font-bold text-slate-900">Quiz Setup Preview</h2>
-                                <p id="previewSubtitle" class="text-xs text-slate-500 mt-0.5">Select a question bank to
-                                    preview how the quiz will be set up.</p>
+                                <p id="previewSubtitle" class="text-xs text-slate-500 mt-0.5">Select a question bank to preview how the quiz will be set up.</p>
                             </div>
-                            <span id="previewOrderTag"
-                                class="self-start sm:self-auto px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span id="previewOrderTag" class="self-start sm:self-auto px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 Shuffled Questions & Choices
                             </span>
                         </div>
@@ -360,6 +335,7 @@
             const bankCountInput = document.getElementById('bankQuestionCountInput');
 
             const transmutationBanner = document.getElementById('transmutationStatusBanner');
+            const bankTransmutationBanner = document.getElementById('bankTransmutationBanner');
             const questionsContainer = document.getElementById('questionsContainer');
             const manualCountBadge = document.getElementById('manualCountBadge');
 
@@ -407,24 +383,25 @@
                 }
 
                 const isValid = totalPts >= 10 && totalPts <= 100 && (totalPts % 5 === 0);
-                if (!transmutationBanner) return {
+                const targetBanner = modeInput.value === 'bank' ? bankTransmutationBanner : transmutationBanner;
+                if (!targetBanner) return {
                     isValid,
                     totalPts
                 };
 
                 if (isValid) {
                     const suggestedPass = Math.ceil(totalPts / 2);
-                    if (passingScoreInput) passingScoreInput.value = suggestedPass;
+                    if (passingScoreInput && !passingScoreEdited) passingScoreInput.value = suggestedPass;
 
-                    transmutationBanner.className =
+                    targetBanner.className =
                         'rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-800 px-4 py-3 text-xs font-semibold';
-                    transmutationBanner.innerHTML =
+                    targetBanner.innerHTML =
                         `&check; Valid SIT Transmutation Table: <strong>${totalPts} pts total</strong> (Passing score: <strong>${suggestedPass} pts</strong> = 75%).`;
                 } else {
                     const nextValid = totalPts < 10 ? 10 : Math.min(100, Math.ceil(totalPts / 5) * 5);
-                    transmutationBanner.className =
+                    targetBanner.className =
                         'rounded-2xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-3 text-xs font-semibold';
-                    transmutationBanner.innerHTML =
+                    targetBanner.innerHTML =
                         `Total points: <strong>${totalPts} pts</strong>. SIT Transmutation requires multiples of 5 from <strong>10 to 100 pts</strong> (e.g., reach <strong>${nextValid} pts</strong> to publish).`;
                 }
 
@@ -517,8 +494,13 @@
                     bankCountInput.disabled = isManual;
                     bankCountInput.required = !isManual;
                 }
+
                 questionsContainer.querySelectorAll('input, textarea, select').forEach(el => {
                     el.disabled = !isManual;
+                });
+
+                previewList.querySelectorAll('input, textarea, select').forEach(el => {
+                    el.disabled = isManual;
                 });
 
                 if (isManual) {
@@ -671,7 +653,21 @@
                 updateSummary();
             }
 
-            // Render live preview of questions from selected bank
+            function updateBankQuestionTotals(bank, requested) {
+                const previewPts = bank.questions
+                    .slice(0, requested)
+                    .reduce((sum, q) => sum + Math.max(1, parseInt(q.points || 1, 10)), 0);
+
+                if (modeInput.value === 'bank') {
+                    updateDefaultPassingScore(previewPts);
+                    validateQuizTransmutationPoints(previewPts);
+                }
+
+                previewSubtitle.textContent = `${bank.title} (${bank.subject}) — pulling ${requested} of ${bank.questions.length} questions (${previewPts} pts)`;
+                updateSummary();
+            }
+
+            // Render editable preview of questions from selected bank
             function renderBankPreview() {
                 const bankId = bankSelect ? bankSelect.value : null;
                 const bank = bankId ? banks[bankId] : null;
@@ -697,18 +693,6 @@
                     bankCountInput.max = Math.max(1, total);
                 }
 
-                const previewPts = bank.questions
-                    .slice(0, requested)
-                    .reduce((sum, q) => sum + parseInt(q.points || 1, 10), 0);
-
-                if (modeInput.value === 'bank') {
-                    updateDefaultPassingScore(previewPts);
-                    validateQuizTransmutationPoints(previewPts);
-                }
-
-                previewSubtitle.textContent =
-                    `${bank.title} (${bank.subject}) — pulling ${requested} of ${total} questions (${previewPts} pts)`;
-
                 const shufQ = shuffleQuestionsInput.checked;
                 const shufA = shuffleAnswersInput.checked;
                 previewOrderTag.textContent =
@@ -717,48 +701,181 @@
                 if (total === 0) {
                     previewList.innerHTML =
                         '<p class="text-xs text-slate-400 text-center py-8">This bank has no active questions.</p>';
+                    updateBankQuestionTotals(bank, 0);
                     return;
                 }
 
                 previewList.innerHTML = bank.questions.map((q, idx) => {
                     const isMc = q.question_type === 'multiple_choice';
                     const included = idx < requested;
+                    const qId = q.question_id;
+                    const disabledAttr = included && modeInput.value === 'bank' ? '' : 'disabled';
                     let bodyHtml = '';
+                    let editFieldsHtml = '';
 
                     if (isMc && q.options) {
                         bodyHtml = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">` +
                             Object.entries(q.options).map(([letter, text]) => {
-                                const isCorrect = letter.toUpperCase() === String(q.correct_answers)
-                                    .toUpperCase();
+                                const isCorrect = letter.toUpperCase() === String(q.correct_answers).toUpperCase();
                                 return `<div class="px-3 py-1.5 rounded-lg text-xs border ${isCorrect ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-semibold' : 'bg-slate-50 border-slate-200 text-slate-600'}">
                                     ${escapeHtml(letter)}. ${escapeHtml(text)} ${isCorrect ? '✓' : ''}
                                 </div>`;
                             }).join('') + `</div>`;
+
+                        editFieldsHtml = `
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                ${Object.entries(q.options).map(([letter, text]) => `
+                                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/50 text-xs">
+                                        <input type="radio" class="bank-edit-mc-correct" name="bank_correct_radio_${qId}" value="${escapeHtml(letter)}"
+                                            ${letter.toUpperCase() === String(q.correct_answers).toUpperCase() ? 'checked' : ''} ${disabledAttr}>
+                                        <span class="font-bold text-slate-600">${escapeHtml(letter)}.</span>
+                                        <input type="text" class="bank-edit-opt flex-1 bg-transparent focus:outline-none"
+                                            name="bank_questions[${qId}][options][${escapeHtml(letter)}]"
+                                            data-qidx="${idx}" data-letter="${escapeHtml(letter)}"
+                                            value="${escapeHtml(text)}" ${disabledAttr}>
+                                    </label>
+                                `).join('')}
+                            </div>
+                            <input type="hidden" class="bank-edit-correct-hidden"
+                                name="bank_questions[${qId}][correct_answers]"
+                                value="${escapeHtml(q.correct_answers)}" ${disabledAttr}>
+                        `;
                     } else {
                         bodyHtml = `<p class="mt-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 inline-block px-2.5 py-1 rounded-lg font-medium">
                             Answer: ${escapeHtml(q.correct_answers)}
                         </p>`;
+
+                        editFieldsHtml = `
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Correct Answer</label>
+                                <input type="text" class="bank-edit-id-correct w-full border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
+                                    name="bank_questions[${qId}][correct_answers]" data-qidx="${idx}"
+                                    value="${escapeHtml(q.correct_answers)}" ${disabledAttr}>
+                            </div>
+                        `;
                     }
 
                     return `
-                        <div class="p-4 rounded-xl border ${included ? 'border-slate-200 bg-white' : 'border-dashed border-slate-200 bg-slate-50/70 opacity-60'}">
-                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <div class="bank-preview-card p-4 rounded-xl border ${included ? 'border-slate-200 bg-white' : 'border-dashed border-slate-200 bg-slate-50/70 opacity-60'}" data-qidx="${idx}">
+                            ${included ? `<input type="hidden" name="bank_questions[${qId}][question_id]" value="${qId}" ${disabledAttr}>` : ''}
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                                 <div class="flex items-center gap-2">
                                     <span class="text-xs font-bold text-slate-900">#${idx + 1}</span>
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600">
                                         ${isMc ? 'Multiple Choice' : 'Identification'}
                                     </span>
-                                    ${!shufQ && !included ? '<span class="text-[10px] text-slate-400">(outside selected count)</span>' : ''}
+                                    ${!included ? '<span class="text-[10px] text-slate-400">(outside selected count)</span>' : ''}
                                 </div>
-                                <span class="text-[11px] font-semibold text-slate-500">${q.points} pt${q.points > 1 ? 's' : ''}</span>
+                                <div class="flex items-center gap-2">
+                                    ${included ? `
+                                        <button type="button" class="bank-toggle-edit px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                                            Edit
+                                        </button>
+                                        <div class="flex items-center gap-1">
+                                            <input type="number" min="1" required
+                                                name="bank_questions[${qId}][points]"
+                                                data-qidx="${idx}"
+                                                value="${q.points}"
+                                                ${disabledAttr}
+                                                class="bank-q-points w-14 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold text-center text-slate-800 focus:border-[#11422d] focus:outline-none">
+                                            <span class="text-[11px] font-semibold text-slate-500">pts</span>
+                                        </div>
+                                    ` : `<span class="text-[11px] font-semibold text-slate-500">${q.points} pt${q.points > 1 ? 's' : ''}</span>`}
+                                </div>
                             </div>
-                            <p class="text-xs font-medium text-slate-800">${escapeHtml(q.question_text)}</p>
-                            ${bodyHtml}
+
+                            <div class="bank-view-mode">
+                                <p class="bank-view-text text-xs font-medium text-slate-800">${escapeHtml(q.question_text)}</p>
+                                ${bodyHtml}
+                            </div>
+
+                            ${included ? `
+                                <div class="bank-edit-mode hidden space-y-3 mt-2 pt-2 border-t border-slate-100">
+                                    <div>
+                                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Question Prompt</label>
+                                        <textarea rows="2" class="bank-edit-text w-full border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
+                                            name="bank_questions[${qId}][question_text]" data-qidx="${idx}" ${disabledAttr}>${escapeHtml(q.question_text)}</textarea>
+                                    </div>
+                                    ${editFieldsHtml}
+                                </div>
+                            ` : ''}
                         </div>
                     `;
                 }).join('');
 
-                updateSummary();
+                bindBankPreviewEvents(bank, requested);
+                updateBankQuestionTotals(bank, requested);
+            }
+
+            // Sync inline edits in preview back to bank data.
+            function bindBankPreviewEvents(bank, requested) {
+                previewList.querySelectorAll('.bank-toggle-edit').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const card = btn.closest('.bank-preview-card');
+                        const editBox = card?.querySelector('.bank-edit-mode');
+                        const viewBox = card?.querySelector('.bank-view-mode');
+                        if (!editBox || !viewBox) return;
+
+                        const opening = editBox.classList.contains('hidden');
+                        editBox.classList.toggle('hidden', !opening);
+                        viewBox.classList.toggle('hidden', opening);
+                        btn.textContent = opening ? 'Done' : 'Edit';
+
+                        if (!opening) {
+                            renderBankPreview();
+                        }
+                    });
+                });
+
+                previewList.querySelectorAll('.bank-q-points').forEach(inp => {
+                    inp.addEventListener('input', () => {
+                        const idx = Number(inp.dataset.qidx);
+                        if (bank.questions[idx]) {
+                            bank.questions[idx].points = Math.max(1, parseInt(inp.value || '1', 10));
+                        }
+                        updateBankQuestionTotals(bank, requested);
+                    });
+                });
+
+                previewList.querySelectorAll('.bank-edit-text').forEach(ta => {
+                    ta.addEventListener('input', () => {
+                        const idx = Number(ta.dataset.qidx);
+                        if (bank.questions[idx]) {
+                            bank.questions[idx].question_text = ta.value;
+                        }
+                    });
+                });
+
+                previewList.querySelectorAll('.bank-edit-opt').forEach(inp => {
+                    inp.addEventListener('input', () => {
+                        const idx = Number(inp.dataset.qidx);
+                        const letter = inp.dataset.letter;
+                        if (bank.questions[idx]?.options) {
+                            bank.questions[idx].options[letter] = inp.value;
+                        }
+                    });
+                });
+
+                previewList.querySelectorAll('.bank-edit-mc-correct').forEach(radio => {
+                    radio.addEventListener('change', () => {
+                        const card = radio.closest('.bank-preview-card');
+                        const idx = Number(card?.dataset.qidx);
+                        const hidden = card?.querySelector('.bank-edit-correct-hidden');
+                        if (hidden) hidden.value = radio.value;
+                        if (bank.questions[idx]) {
+                            bank.questions[idx].correct_answers = radio.value;
+                        }
+                    });
+                });
+
+                previewList.querySelectorAll('.bank-edit-id-correct').forEach(inp => {
+                    inp.addEventListener('input', () => {
+                        const idx = Number(inp.dataset.qidx);
+                        if (bank.questions[idx]) {
+                            bank.questions[idx].correct_answers = inp.value;
+                        }
+                    });
+                });
             }
 
             // Update the live quiz setup summary card
@@ -826,7 +943,8 @@
                 const check = validateQuizTransmutationPoints(totalForMode);
                 if (!check.isValid) {
                     e.preventDefault();
-                    transmutationBanner?.scrollIntoView({
+                    const activeBanner = modeInput.value === 'bank' ? bankTransmutationBanner : transmutationBanner;
+                    activeBanner?.scrollIntoView({
                         behavior: 'smooth',
                         block: 'center'
                     });

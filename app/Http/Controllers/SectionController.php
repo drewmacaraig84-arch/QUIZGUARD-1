@@ -8,8 +8,10 @@ use App\Models\Section;
 use App\Models\SectionStudent;
 use App\Models\Subject;
 use App\Models\User;
+use App\Models\Quiz;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class SectionController extends Controller
@@ -158,9 +160,42 @@ class SectionController extends Controller
             return back()->with('error', 'Cannot activate section while its parent subject is inactive.');
         }
 
-        $section->update(['status' => $newStatus]);
+        if ($newStatus === 'inactive') {
+            $now = now();
 
-        return back()->with('success', 'Section is now ' . $section->status . '.');
+            // Block section deactivation if active quizzes exist.
+            $blockingQuiz = Quiz::where('section_id', $section->section_id)
+                ->where('teacher_id', Auth::id())
+                ->where(function ($q) use ($now) {
+                    $q->where(function ($open) use ($now) {
+                        $open->where('status', 'active')
+                            ->where(function ($w) use ($now) {
+                                $w->whereNull('closed_at')
+                                    ->orWhere('closed_at', '>=', $now);
+                            });
+                    })->orWhereHas('attempts', fn($att) => $att->where('status', 'in_progress'));
+                })
+                ->first();
+
+            if ($blockingQuiz) {
+                return back()->with(
+                    'error',
+                    'Cannot deactivate section ' . $section->section_name . ' while "' . $blockingQuiz->title . '" is still active or ongoing. Please deactivate or end the quiz first.'
+                );
+            }
+        }
+
+        DB::transaction(function () use ($section, $newStatus) {
+            $section->update(['status' => $newStatus]);
+
+            if ($newStatus === 'inactive') {
+                Quiz::where('section_id', $section->section_id)
+                    ->where('teacher_id', Auth::id())
+                    ->update(['status' => 'inactive']);
+            }
+        });
+
+        return back()->with('success', 'Section is now ' . $newStatus . '.');
     }
 
     // Show all students enrolled in this class section.
@@ -233,6 +268,254 @@ class SectionController extends Controller
         );
 
         return back()->with('success', $student->first_name . ' ' . $student->last_name . ' added to section.');
+    }
+
+    // Download sample CSV roster template for section enrollment.
+    public function downloadImportTemplate($id)
+    {
+        $section = Section::where('section_id', $id)
+            ->where('teacher_id', Auth::id())
+            ->firstOrFail();
+
+        $filename = preg_replace('/[^A-Za-z0-9_-]/', '_', $section->section_name) . '_roster_template.csv';
+        $content  = "school_id_num,dwcc_email\n202300101,student1@dwcc.edu.ph\n202300102,\n";
+
+        return response($content, 200, [
+            'Content-Type'        => 'text/csv',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        ]);
+    }
+
+    // Bulk import enrolled students from CSV or Excel.
+    public function importStudents(Request $request, $id)
+    {
+        $section = Section::where('section_id', $id)
+            ->where('teacher_id', Auth::id())
+            ->firstOrFail();
+
+        if ($section->is_locked) {
+            return back()->withErrors(['section' => 'This section is locked. Unlock it first to import students.']);
+        }
+
+        $request->validate([
+            'roster_file' => 'required|file|mimes:csv,txt,xlsx|max:4096',
+        ], [
+            'roster_file.mimes' => 'Please upload a valid .csv, .txt, or .xlsx roster file.',
+        ]);
+
+        $file = $request->file('roster_file');
+        $ext  = strtolower($file->getClientOriginalExtension());
+        $rows = $this->parseRosterFile($file->getRealPath(), $ext);
+
+        if (empty($rows)) {
+            return back()->withErrors(['roster_file' => 'The uploaded roster file is empty or unreadable.']);
+        }
+
+        // Detect optional header row and map ID/email columns.
+        $firstRow = array_map(fn($v) => strtolower(trim((string) $v)), $rows[0]);
+        $firstRow[0] = ltrim($firstRow[0] ?? '', "\xEF\xBB\xBF");
+
+        $idColAliases    = ['school_id_num', 'school_id', 'student_id', 'id_number', 'id_num', 'id'];
+        $emailColAliases = ['dwcc_email', 'email', 'student_email'];
+
+        $idColIdx    = null;
+        $emailColIdx = null;
+
+        foreach ($firstRow as $idx => $colName) {
+            if ($idColIdx === null && in_array($colName, $idColAliases, true)) {
+                $idColIdx = $idx;
+            }
+            if ($emailColIdx === null && in_array($colName, $emailColAliases, true)) {
+                $emailColIdx = $idx;
+            }
+        }
+
+        $hasHeader = ($idColIdx !== null || $emailColIdx !== null);
+        $startIdx  = $hasHeader ? 1 : 0;
+        if (!$hasHeader) {
+            $idColIdx = 0;
+        }
+
+        $enrolledCount   = 0;
+        $alreadyCount    = 0;
+        $warnings        = [];
+
+        DB::transaction(function () use ($rows, $startIdx, $idColIdx, $emailColIdx, $section, &$enrolledCount, &$alreadyCount, &$warnings) {
+            for ($i = $startIdx; $i < count($rows); $i++) {
+                $row     = $rows[$i];
+                $lineNum = $i + 1;
+
+                if (count(array_filter($row, fn($v) => trim((string) $v) !== '')) === 0) {
+                    continue;
+                }
+
+                $rawId    = $idColIdx !== null ? trim((string) ($row[$idColIdx] ?? '')) : '';
+                $rawEmail = $emailColIdx !== null ? trim((string) ($row[$emailColIdx] ?? '')) : '';
+
+                // Support headerless single-column files containing email addresses.
+                if ($emailColIdx === null && str_contains($rawId, '@')) {
+                    $rawEmail = $rawId;
+                    $rawId    = '';
+                }
+
+                $student = null;
+                if ($rawId !== '' && ctype_digit($rawId)) {
+                    $student = User::where('school_id_num', (int) $rawId)
+                        ->where('role', 'student')
+                        ->first();
+                }
+
+                if (!$student && $rawEmail !== '') {
+                    $student = User::where('dwcc_email', $rawEmail)
+                        ->where('role', 'student')
+                        ->first();
+                }
+
+                if (!$student) {
+                    $identifier = $rawId !== '' ? $rawId : $rawEmail;
+                    $warnings[] = "Row {$lineNum}: Student \"{$identifier}\" was not found in the system.";
+                    continue;
+                }
+
+                if ($student->status !== 'active') {
+                    $warnings[] = "Row {$lineNum}: Student {$student->school_id_num} is {$student->status} (must be active).";
+                    continue;
+                }
+
+                $record = SectionStudent::firstOrCreate([
+                    'section_id' => $section->section_id,
+                    'student_id' => $student->user_id,
+                ]);
+
+                if ($record->wasRecentlyCreated) {
+                    $enrolledCount++;
+                } else {
+                    $alreadyCount++;
+                }
+            }
+        });
+
+        ActivityLog::record(
+            Auth::user()->school_id_num,
+            Auth::user()->role,
+            'STUDENTS_IMPORTED',
+            "Imported {$enrolledCount} student(s) into section {$section->section_name}"
+        );
+
+        $summary = "{$enrolledCount} student(s) enrolled";
+        if ($alreadyCount > 0) {
+            $summary .= ", {$alreadyCount} already enrolled";
+        }
+        if (!empty($warnings)) {
+            $summary .= ', ' . count($warnings) . ' skipped';
+        }
+        $summary .= '.';
+
+        $redirect = back()->with('success', $summary);
+        if (!empty($warnings)) {
+            $redirect->with('import_warnings', array_slice($warnings, 0, 15));
+        }
+
+        return $redirect;
+    }
+
+    // Parse uploaded CSV or XLSX rows into arrays.
+    private function parseRosterFile(string $path, string $ext): array
+    {
+        if ($ext === 'xlsx') {
+            return $this->parseXlsxRows($path);
+        }
+
+        $rows = [];
+        if (($handle = fopen($path, 'r')) !== false) {
+            while (($data = fgetcsv($handle)) !== false) {
+                $rows[] = $data;
+            }
+            fclose($handle);
+        }
+
+        return $rows;
+    }
+
+    // Read rows from the first XLSX worksheet.
+    private function parseXlsxRows(string $path): array
+    {
+        if (!class_exists(\ZipArchive::class)) {
+            return [];
+        }
+
+        $zip = new \ZipArchive();
+        if ($zip->open($path) !== true) {
+            return [];
+        }
+
+        $sharedStrings = [];
+        $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
+        if ($sharedXml !== false) {
+            $sst = @simplexml_load_string($sharedXml);
+            if ($sst && isset($sst->si)) {
+                foreach ($sst->si as $si) {
+                    if (isset($si->t)) {
+                        $sharedStrings[] = (string) $si->t;
+                    } elseif (isset($si->r)) {
+                        $text = '';
+                        foreach ($si->r as $run) {
+                            $text .= (string) ($run->t ?? '');
+                        }
+                        $sharedStrings[] = $text;
+                    } else {
+                        $sharedStrings[] = '';
+                    }
+                }
+            }
+        }
+
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+
+        if ($sheetXml === false) {
+            return [];
+        }
+
+        $sheet = @simplexml_load_string($sheetXml);
+        if (!$sheet || !isset($sheet->sheetData->row)) {
+            return [];
+        }
+
+        $rows = [];
+        foreach ($sheet->sheetData->row as $rowNode) {
+            $rowVals = [];
+            foreach ($rowNode->c as $cell) {
+                $ref = (string) ($cell['r'] ?? '');
+                $colLetters = preg_replace('/[0-9]/', '', $ref);
+                $colIdx = 0;
+                for ($k = 0; $k < strlen($colLetters); $k++) {
+                    $colIdx = $colIdx * 26 + (ord(strtoupper($colLetters[$k])) - 64);
+                }
+                $colIdx = max(0, $colIdx - 1);
+
+                $type = (string) ($cell['t'] ?? '');
+                $val  = isset($cell->v) ? (string) $cell->v : '';
+                if ($type === 's' && isset($sharedStrings[(int) $val])) {
+                    $val = $sharedStrings[(int) $val];
+                } elseif ($type === 'inlineStr' && isset($cell->is->t)) {
+                    $val = (string) $cell->is->t;
+                }
+
+                $rowVals[$colIdx] = $val;
+            }
+            if (!empty($rowVals)) {
+                ksort($rowVals);
+                $maxIdx = max(array_keys($rowVals));
+                $normalized = [];
+                for ($c = 0; $c <= $maxIdx; $c++) {
+                    $normalized[] = $rowVals[$c] ?? '';
+                }
+                $rows[] = $normalized;
+            }
+        }
+
+        return $rows;
     }
 
     // Remove an enrolled student from this class section.

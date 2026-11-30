@@ -8,6 +8,7 @@ use App\Models\Question;
 use App\Models\Quiz;
 use App\Models\ViolationLog;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,16 @@ class AttemptController extends Controller
     // Display quiz rules and instructions before starting
     public function instructions($quizId)
     {
-        $quiz = Quiz::with('subject')->where('quiz_id', $quizId)->firstOrFail();
+        $quiz = Quiz::with(['subject', 'section'])->where('quiz_id', $quizId)->firstOrFail();
+        $studentId = (int) (Auth::id() ?? 0);
+
+        if (!$this->isStudentEnrolledInQuiz($quiz, $studentId)) {
+            $sectionLabel = $quiz->section?->section_name ?? 'this section';
+            return redirect('/student/quizzes')->with(
+                'error',
+                'You are not enrolled in ' . $sectionLabel . ' for "' . $quiz->title . '". Please ask your teacher to enroll you.'
+            );
+        }
 
         return view('student.instructions', [
             'quiz' => $quiz,
@@ -32,7 +42,7 @@ class AttemptController extends Controller
         $now       = now();
         $user      = Auth::user();
         $studentId = (int) ($user->user_id ?? $user->id ?? 0);
-        $quiz      = Quiz::where('quiz_id', $quizId)->where('status', 'active')->firstOrFail();
+        $quiz      = Quiz::with('section')->where('quiz_id', $quizId)->where('status', 'active')->firstOrFail();
 
         if ($quiz->open_at && $now->lt($quiz->open_at)) {
             return back()->with('error', 'This quiz is not open yet.');
@@ -42,22 +52,13 @@ class AttemptController extends Controller
             return back()->with('error', 'This quiz has already closed.');
         }
 
-        // Auto enroll student into section upon taking quiz
-        $pivotTable = Schema::hasTable('section_students') ? 'section_students' : 'section_student';
-        if (Schema::hasTable($pivotTable) && $quiz->section_id) {
-            $alreadyEnrolled = DB::table($pivotTable)
-                ->where('section_id', $quiz->section_id)
-                ->where('student_id', $studentId)
-                ->exists();
-
-            if (!$alreadyEnrolled) {
-                DB::table($pivotTable)->insert([
-                    'section_id' => $quiz->section_id,
-                    'student_id' => $studentId,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
+        // Block quiz attempt if student is not enrolled.
+        if (!$this->isStudentEnrolledInQuiz($quiz, $studentId)) {
+            $sectionLabel = $quiz->section?->section_name ?? 'this section';
+            return redirect('/student/quizzes')->with(
+                'error',
+                'You are not enrolled in ' . $sectionLabel . ' for "' . $quiz->title . '". Please contact your teacher to be enrolled.'
+            );
         }
 
         // Resume any unfinished attempt for this quiz
@@ -113,6 +114,12 @@ class AttemptController extends Controller
         $startedAt = $attempt->started_at ? \Carbon\Carbon::parse($attempt->started_at) : now();
         $elapsedSec = max(0, (int) now()->diffInSeconds($startedAt));
         $remainingSec = max(0, $totalTimeSec - $elapsedSec);
+
+        // Auto-submit if quiz was closed or deactivated early.
+        if ($quiz && ($quiz->status !== 'active' || ($quiz->closed_at && now()->gt($quiz->closed_at)))) {
+            $this->finalizeAttempt($attempt, 'auto_submitted');
+            return redirect('/student/attempts/' . $attempt->attempt_id . '/result');
+        }
 
         // Auto-submit if time limit already expired
         if ($quiz && $quiz->time_limit_min && $remainingSec <= 0) {
@@ -523,5 +530,66 @@ class AttemptController extends Controller
             'studentName'   => trim(Auth::user()->first_name . ' ' . Auth::user()->last_name),
             'transmuted'    => \App\Services\TransmutationService::transmute((int) $attempt->score, (int) $attempt->total_points),
         ];
+    }
+
+    // Poll quiz closure status and teacher announcements.
+    public function liveStatus($attemptId)
+    {
+        $attempt = Attempt::with('quiz')
+            ->where('attempt_id', $attemptId)
+            ->where('student_id', Auth::id())
+            ->firstOrFail();
+
+        $quiz = $attempt->quiz;
+        $resultUrl = url('/student/attempts/' . $attempt->attempt_id . '/result');
+
+        if ($attempt->status !== 'in_progress') {
+            return response()->json([
+                'ended'        => true,
+                'redirect_url' => $resultUrl,
+            ]);
+        }
+
+        $quizClosed = !$quiz
+            || $quiz->status !== 'active'
+            || ($quiz->closed_at && now()->gt($quiz->closed_at));
+
+        $totalTimeSec = (int) (($quiz->time_limit_min ?? 30) * 60);
+        $startedAt    = $attempt->started_at ? \Carbon\Carbon::parse($attempt->started_at) : now();
+        $elapsedSec   = max(0, (int) now()->diffInSeconds($startedAt));
+        $remainingSec = max(0, $totalTimeSec - $elapsedSec);
+
+        if ($quizClosed || ($quiz && $quiz->time_limit_min && $remainingSec <= 0)) {
+            $this->finalizeAttempt($attempt, 'auto_submitted');
+
+            return response()->json([
+                'ended'        => true,
+                'redirect_url' => $resultUrl,
+            ]);
+        }
+
+        return response()->json([
+            'ended'         => false,
+            'remaining_sec' => $remainingSec,
+            'announcement'  => Cache::get('quiz_live_announcement_' . $quiz->quiz_id),
+        ]);
+    }
+
+    // Verify student is enrolled in the quiz section.
+    private function isStudentEnrolledInQuiz(Quiz $quiz, int $studentId): bool
+    {
+        if (!$quiz->section_id) {
+            return true;
+        }
+
+        $pivotTable = Schema::hasTable('section_students') ? 'section_students' : 'section_student';
+        if (!Schema::hasTable($pivotTable)) {
+            return true;
+        }
+
+        return DB::table($pivotTable)
+            ->where('section_id', $quiz->section_id)
+            ->where('student_id', $studentId)
+            ->exists();
     }
 }

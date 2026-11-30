@@ -97,13 +97,25 @@ class DashboardController extends Controller
             'submissionsToday' => (clone $myAttempts)->where('status', '!=', 'in_progress')->whereDate('submitted_at', today())->count(),
             'violationsToday'  => ViolationLog::whereIn('attempt_id', $myAttemptIds)->whereDate('occurred_at', today())->count(),
 
-            // new: the "My Quizzes" table (closing soonest first) and the "Recent Violations" list
-            'quizList' => Quiz::with('subject')
-                ->where('teacher_id', Auth::id())
-                ->where('status', 'active')
-                ->orderBy('closed_at')
-                ->limit(5)
-                ->get(),
+            // Order open quizzes closing soonest first, then scheduled, then closed.
+            'quizList' => (function () {
+                $nowStr = now()->format('Y-m-d H:i:s');
+
+                return Quiz::with(['subject', 'section'])
+                    ->where('teacher_id', Auth::id())
+                    ->where('status', 'active')
+                    ->orderByRaw("CASE
+                        WHEN (open_at IS NULL OR open_at <= ?) AND (closed_at IS NULL OR closed_at >= ?) THEN 0
+                        WHEN open_at > ? THEN 1
+                        ELSE 2
+                    END ASC", [$nowStr, $nowStr, $nowStr])
+                    ->orderByRaw("CASE WHEN (closed_at IS NULL OR closed_at >= ?) THEN COALESCE(closed_at, '9999-12-31') ELSE '9999-12-31' END ASC", [$nowStr])
+                    ->orderByDesc('closed_at')
+                    ->orderByDesc('quiz_id')
+                    ->limit(5)
+                    ->get();
+            })(),
+
             'recentViolations' => ViolationLog::with('attempt.student', 'attempt.quiz')
                 ->whereIn('attempt_id', $myAttemptIds)
                 ->orderBy('occurred_at', 'desc')

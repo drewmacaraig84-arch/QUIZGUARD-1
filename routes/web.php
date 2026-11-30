@@ -68,6 +68,9 @@ Route::middleware(['auth', 'role:teacher'])->group(function () {
     Route::post('/teacher/quizzes', [QuizController::class, 'store']);
     Route::get('/teacher/quizzes/{id}/edit', [QuizController::class, 'edit']);
     Route::get('/teacher/quizzes/{id}/live', [QuizController::class, 'live']);
+    Route::get('/teacher/quizzes/{id}/live/data', [QuizController::class, 'liveData']);
+    Route::post('/teacher/quizzes/{id}/live/announcement', [QuizController::class, 'sendLiveAnnouncement']);
+    Route::post('/teacher/quizzes/{id}/live/end', [QuizController::class, 'endQuizEarly']);
     Route::post('/teacher/quizzes/{id}', [QuizController::class, 'update']);
     Route::post('/teacher/quizzes/{id}/deactivate', [QuizController::class, 'deactivate']);
     Route::post('/teacher/quizzes/{id}/activate', [QuizController::class, 'activate']);
@@ -87,6 +90,8 @@ Route::middleware(['auth', 'role:teacher'])->group(function () {
 
     Route::get('/teacher/sections/{id}/students', [SectionController::class, 'students'])->name('teacher.sections.students');
     Route::post('/teacher/sections/{id}/students', [SectionController::class, 'enrollStudent'])->name('teacher.sections.enroll');
+    Route::post('/teacher/sections/{id}/students/import', [SectionController::class, 'importStudents'])->name('teacher.sections.import');
+    Route::get('/teacher/sections/{id}/students/template', [SectionController::class, 'downloadImportTemplate'])->name('teacher.sections.template');
     Route::delete('/teacher/sections/{sectionId}/students/{studentId}', [SectionController::class, 'removeStudent'])->name('teacher.sections.remove');
 
     // Quiz results and attempt details
@@ -119,6 +124,8 @@ Route::middleware(['auth', 'role:student'])->group(function () {
     Route::get('/student/quizzes', [StudentQuizController::class, 'index'])->name('student.quizzes');
     Route::get('/student/quizzes/{id}/instructions', [AttemptController::class, 'instructions'])->name('student.instructions');
     Route::post('/student/quizzes/{id}/start', [AttemptController::class, 'start'])->name('student.quizzes.start');
+
+    Route::get('/student/attempts/{id}/live-status', [AttemptController::class, 'liveStatus']);
 
     Route::get('/student/reviewer', [QuestionController::class, 'reviewerIndex'])->name('student.reviewer');
     Route::get('/student/reviewer/{id}', [QuestionController::class, 'practiceSet'])->name('student.reviewer.practice');

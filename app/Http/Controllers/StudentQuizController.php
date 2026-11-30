@@ -22,18 +22,36 @@ class StudentQuizController extends Controller
         $studentId = (int) ($user->user_id ?? $user->id ?? 0);
         $code      = trim((string) $request->query('code', ''));
 
-        // If student searched by quiz code, direct them immediately to the quiz
+        // Verify quiz code exists and student is enrolled
         if ($code !== '') {
-            $quizByCode = Quiz::where('quiz_code', $code)
+            $quizByCode = Quiz::with('section')
+                ->where('quiz_code', strtoupper($code))
                 ->where('status', 'active')
                 ->first();
 
-            if ($quizByCode) {
-                // If instructions exist, go there, otherwise let them view it
-                return view('student.instructions', ['quiz' => $quizByCode]);
+            if (!$quizByCode) {
+                return redirect('/student/quizzes')->with('error', 'Quiz code "' . $code . '" not found or inactive.');
             }
 
-            return redirect('/student/quizzes')->with('error', 'Quiz code "' . $code . '" not found or inactive.');
+            $pivotTable = Schema::hasTable('section_students') ? 'section_students' : 'section_student';
+            $isEnrolled = true;
+
+            if (Schema::hasTable($pivotTable) && $quizByCode->section_id) {
+                $isEnrolled = DB::table($pivotTable)
+                    ->where('section_id', $quizByCode->section_id)
+                    ->where('student_id', $studentId)
+                    ->exists();
+            }
+
+            if (!$isEnrolled) {
+                $sectionLabel = $quizByCode->section?->section_name ?? 'this section';
+                return redirect('/student/quizzes')->with(
+                    'error',
+                    'Access denied: You are not enrolled in ' . $sectionLabel . ' for "' . $quizByCode->title . '". Please contact your teacher to be enrolled.'
+                );
+            }
+
+            return view('student.instructions', ['quiz' => $quizByCode]);
         }
 
         // Retrieve enrolled section IDs for logged in student
