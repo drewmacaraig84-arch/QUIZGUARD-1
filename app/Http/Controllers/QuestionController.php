@@ -22,7 +22,7 @@ class QuestionController extends Controller
         $pivotTable = Schema::hasTable('section_students') ? 'section_students' : 'section_student';
 
         if (!Schema::hasTable($pivotTable) || !Schema::hasTable('sections')) {
-           return ['section_ids' => collect(), 'subject_ids' => collect()];
+            return ['section_ids' => collect(), 'subject_ids' => collect()];
         }
 
         $rows = DB::table($pivotTable)
@@ -37,27 +37,26 @@ class QuestionController extends Controller
         ];
     }
 
-     // Check if student may access a reviewer bank.
+    // Check if student may access a reviewer bank.
     private function isBankReviewableForStudent(int $bankId, $enrolledSectionIds): bool
     {
-        $now = now();
-
-        $quizzesForBank = Quiz::where('bank_id', $bankId)->get();
-
-        // Standalone study banks without linked quizzes stay accessible.
-        if ($quizzesForBank->isEmpty()) {
-            return true;
+        if ($enrolledSectionIds->isEmpty()) {
+            return false;
         }
 
-        // Scope to student section quizzes when available.
-        $sectionQuizzes = $enrolledSectionIds->isNotEmpty()
-            ? $quizzesForBank->whereIn('section_id', $enrolledSectionIds)
-            : collect();
+        $now = now();
 
-        $relevantQuizzes = $sectionQuizzes->isNotEmpty() ? $sectionQuizzes : $quizzesForBank;
+        $sectionQuizzes = Quiz::where('bank_id', $bankId)
+            ->whereIn('section_id', $enrolledSectionIds)
+            ->get();
 
-        // Block bank if any relevant quiz is still open.
-        $hasOngoingQuiz = $relevantQuizzes->contains(function ($q) use ($now) {
+        // Hide unattached question banks and quizzes for other sections.
+        if ($sectionQuizzes->isEmpty()) {
+            return false;
+        }
+
+        // Block bank while any assigned section quiz remains open.
+        $hasOngoingQuiz = $sectionQuizzes->contains(function ($q) use ($now) {
             return $q->status === 'active' && (!$q->closed_at || $q->closed_at->gt($now));
         });
 
@@ -65,8 +64,8 @@ class QuestionController extends Controller
             return false;
         }
 
-        // Allow bank only if a closed quiz permits review.
-        return $relevantQuizzes->contains(function ($q) use ($now) {
+        // Allow bank only when a closed section quiz enables review.
+        return $sectionQuizzes->contains(function ($q) use ($now) {
             $isEnded = $q->status !== 'active' || ($q->closed_at && $q->closed_at->lte($now));
             return $isEnded && (bool) $q->allow_review;
         });
@@ -107,12 +106,12 @@ class QuestionController extends Controller
         $enrolledSubjectIds = $enrollments['subject_ids'];
         $enrolledSectionIds = $enrollments['section_ids'];
 
-        $bank =$enrolledSubjectIds->isNotEmpty()
+        $bank = $enrolledSubjectIds->isNotEmpty()
             ? QuestionBank::with(['subject', 'teacher'])
-                ->where('bank_id', $bankId)
-                ->where('status', 'active')
-                ->whereIn('subject_id', $enrolledSubjectIds)
-                ->first()
+            ->where('bank_id', $bankId)
+            ->where('status', 'active')
+            ->whereIn('subject_id', $enrolledSubjectIds)
+            ->first()
             : null;
 
         if (!$bank || !$this->isBankReviewableForStudent((int) $bank->bank_id, $enrolledSectionIds)) {

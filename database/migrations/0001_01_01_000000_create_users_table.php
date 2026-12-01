@@ -18,6 +18,7 @@ return new class extends Migration
             $table->string('last_name', 45);
             $table->string('dwcc_email', 45)->unique();
             $table->string('password_hash', 255);
+            $table->boolean('password_changed')->default(false);
             $table->string('department', 45)->nullable();
             $table->string('status', 45)->default('active');
             $table->string('otp_hash', 255)->nullable();

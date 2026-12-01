@@ -146,12 +146,6 @@
                             class="rounded text-[#11422d] focus:ring-emerald-600">
                         <span class="font-medium text-slate-700">Allow students to review answers after submitting</span>
                     </label>
-                    <label class="flex items-center gap-2.5 cursor-pointer">
-                        <input type="checkbox" name="disable_backtracking" value="1"
-                            {{ old('disable_backtracking', $quiz->disable_backtracking ?? false) ? 'checked' : '' }}
-                            class="rounded text-[#11422d] focus:ring-emerald-600">
-                        <span class="font-medium text-slate-700">Prevent going back to previous questions</span>
-                    </label>
                 </div>
 
                 <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-3 text-xs">

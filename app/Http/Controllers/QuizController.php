@@ -219,19 +219,6 @@ class QuizController extends Controller
                         }
                     }
 
-                    if ($sq->question_type === 'multiple_choice' && !empty($edited['options']) && is_array($edited['options'])) {
-                        $cleanOptions = [];
-                        foreach ($edited['options'] as $optKey => $optVal) {
-                            $val = trim((string) $optVal);
-                            if ($val !== '') {
-                                $cleanOptions[strtoupper((string) $optKey)] = $val;
-                            }
-                        }
-                        if (count($cleanOptions) >= 2) {
-                            $updatePayload['options'] = json_encode($cleanOptions);
-                        }
-                    }
-
                     $sq->update($updatePayload);
                 }
 
@@ -253,7 +240,6 @@ class QuizController extends Controller
                     'shuffle_questions'     => $request->boolean('shuffle_questions'),
                     'shuffle_answers'       => $request->boolean('shuffle_answers'),
                     'allow_review'          => $request->boolean('allow_review') ? 1 : 0,
-                    'disable_backtracking'  => $request->boolean('disable_backtracking') ? 1 : 0,
                     'status'                => 'active',
                 ]);
             });
@@ -389,7 +375,6 @@ class QuizController extends Controller
                     'shuffle_questions'     => $request->boolean('shuffle_questions'),
                     'shuffle_answers'       => $request->boolean('shuffle_answers'),
                     'allow_review'          => $request->boolean('allow_review') ? 1 : 0,
-                    'disable_backtracking'  => $request->boolean('disable_backtracking') ? 1 : 0,
                     'status'                => 'active',
                 ]);
             });
@@ -564,7 +549,6 @@ class QuizController extends Controller
                     'shuffle_questions'     => $request->boolean('shuffle_questions') ? 1 : 0,
                     'shuffle_answers'       => $request->boolean('shuffle_answers') ? 1 : 0,
                     'allow_review'          => $request->boolean('allow_review') ? 1 : 0,
-                    'disable_backtracking'  => $request->boolean('disable_backtracking') ? 1 : 0,
                     'number_of_questions'   => $activeQuestionCount > 0 ? $activeQuestionCount : $quiz->number_of_questions,
                     'open_at'               => $request->open_at,
                     'closed_at'             => $request->closed_at,

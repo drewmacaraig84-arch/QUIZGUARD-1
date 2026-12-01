@@ -28,6 +28,7 @@ class DatabaseSeeder extends Seeder
                 'first_name' => 'John Carlo',
                 'last_name' => 'Tolentino',
                 'password_hash' => Hash::make('password'),
+                'password_changed' => true,
                 'department' => 'IT/Admin',
                 'status' => 'active',
             ]

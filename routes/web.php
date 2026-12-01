@@ -97,6 +97,7 @@ Route::middleware(['auth', 'role:teacher'])->group(function () {
     // Quiz results and attempt details
     Route::get('/teacher/quizzes/{id}/results', [TeacherResultController::class, 'results']);
     Route::get('/teacher/attempts/{id}', [TeacherResultController::class, 'attempt']);
+    Route::post('/teacher/attempts/{attemptId}/answers/{answerId}/toggle-grade', [TeacherResultController::class, 'toggleAnswerGrade']);
 
     // Quiz report export to teacher email
     Route::post('/teacher/quizzes/{id}/results/email', [TeacherResultController::class, 'emailReport']);

@@ -65,7 +65,7 @@ class TeacherResultController extends Controller
                 return $ans;
             });
 
-               $viewName = collect(['teacher.attempt_detail', 'teacher.quiz_attempt', 'teacher.attempt'])
+        $viewName = collect(['teacher.attempt_detail', 'teacher.quiz_attempt', 'teacher.attempt'])
             ->first(fn($v) => view()->exists($v)) ?? 'teacher.attempt';
 
         $viewName = view()->exists('teacher.attempt')
@@ -76,6 +76,64 @@ class TeacherResultController extends Controller
             'attempt'    => $attempt,
             'answers'    => $answers
         ]);
+    }
+
+    // Toggle student answer grade and recompute attempt score.
+    public function toggleAnswerGrade(Request $request, $attemptId, $answerId)
+    {
+        $result = DB::transaction(function () use ($attemptId, $answerId) {
+            $attempt = Attempt::with('quiz')
+                ->where('attempt_id', $attemptId)
+                ->whereHas('quiz', fn($q) => $q->where('teacher_id', Auth::id()))
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $answerRow = DB::table('student_answers')
+                ->where('answer_id', $answerId)
+                ->where('attempt_id', $attempt->attempt_id)
+                ->lockForUpdate()
+                ->first();
+
+            abort_if(!$answerRow, 404, 'Student answer record not found.');
+
+            $newIsCorrect = ((int) $answerRow->is_correct === 1) ? 0 : 1;
+
+            DB::table('student_answers')
+                ->where('answer_id', $answerRow->answer_id)
+                ->update([
+                    'is_correct' => $newIsCorrect,
+                    'updated_at' => now(),
+                ]);
+
+            $newScore = (int) DB::table('student_answers')
+                ->join('questions', 'student_answers.question_id', '=', 'questions.question_id')
+                ->where('student_answers.attempt_id', $attempt->attempt_id)
+                ->where('student_answers.is_correct', 1)
+                ->sum('questions.points');
+
+            $attempt->update(['score' => $newScore]);
+
+            return [
+                'attempt'    => $attempt,
+                'is_correct' => $newIsCorrect,
+                'score'      => $newScore,
+            ];
+        });
+
+        $label   = $result['is_correct'] === 1 ? 'Correct' : 'Wrong';
+        $attempt = $result['attempt'];
+
+        ActivityLog::record(
+            Auth::user()->school_id_num,
+            Auth::user()->role,
+            'ANSWER_GRADE_OVERRIDDEN',
+            "Marked answer #{$answerId} as {$label} on attempt #{$attempt->attempt_id} (Score: {$result['score']}/{$attempt->total_points})"
+        );
+
+        return back()->with(
+            'success',
+            "Answer marked as {$label}. Updated score: {$result['score']}/{$attempt->total_points}."
+        );
     }
 
     // Delegate single quiz email export to shared report template

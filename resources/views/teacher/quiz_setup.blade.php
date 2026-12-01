@@ -301,12 +301,6 @@
                             class="rounded text-[#11422d] focus:ring-emerald-600">
                         <span class="font-medium">Allow students to review answers after submitting</span>
                     </label>
-                    <label class="flex items-center gap-2.5 cursor-pointer text-xs text-slate-700">
-                        <input type="checkbox" name="disable_backtracking" id="disableBacktrackingInput" value="1"
-                            {{ old('disable_backtracking', false) ? 'checked' : '' }}
-                            class="rounded text-[#11422d] focus:ring-emerald-600">
-                        <span class="font-medium">Prevent going back to previous questions</span>
-                    </label>
                 </div>
 
                 <div class="bg-white rounded-2xl border border-slate-100 shadow-xs p-6 space-y-3">
@@ -378,7 +372,6 @@
             const shuffleQuestionsInput = document.getElementById('shuffleQuestionsInput');
             const shuffleAnswersInput = document.getElementById('shuffleAnswersInput');
             const allowReviewInput = document.getElementById('allowReviewInput');
-            const disableBacktrackingInput = document.getElementById('disableBacktrackingInput');
 
             const summaryTitle = document.getElementById('summaryTitle');
             const summaryList = document.getElementById('summaryList');
@@ -980,7 +973,6 @@
                 }
 
                 const reviewEnabled = allowReviewInput?.checked ? 'Enabled' : 'Disabled';
-                const backtrackDisabled = disableBacktrackingInput?.checked ? 'Disabled' : 'Enabled';
 
                 summaryList.innerHTML = `
                     <li>• Mode: <strong>${isManual ? 'Build from Scratch' : 'Question Bank'}</strong></li>
@@ -988,7 +980,6 @@
                     <li>• Time limit: <strong>${escapeHtml(timeLimitInput.value || 0)} min</strong></li>
                     <li>• Passing score: <strong>${escapeHtml(passingScoreInput.value || 1)} / ${currentTotalPoints} pts</strong></li>
                     <li>• Answer review: <strong>${reviewEnabled}</strong></li>
-                    <li>• Backtracking: <strong>${backtrackDisabled}</strong></li>
                     <li>• Max violations: <strong>${escapeHtml(maxViolationInput.value || 1)}</strong> (auto-submits)</li>
                 `;
             }
@@ -1016,7 +1007,7 @@
             [titleInput, timeLimitInput, maxViolationInput].forEach(el => {
                 el?.addEventListener('input', updateSummary);
             });
-            [allowReviewInput, disableBacktrackingInput].forEach(el => {
+            [allowReviewInput].forEach(el => {
                 el?.addEventListener('change', updateSummary);
             });
             [bankSelect, bankCountInput, shuffleQuestionsInput, shuffleAnswersInput].forEach(el => {

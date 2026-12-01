@@ -61,14 +61,14 @@ class OtpController extends Controller
         $request->session()->regenerate();
 
         $role = strtolower(trim((string) $user->role));
-        session(['prompt_password_change' => true]);
 
-        if ($role === 'teacher') {
-            return redirect('/teacher/settings');
+        if (in_array($role, ['teacher', 'student'], true) && !$user->password_changed) {
+            session(['prompt_password_change' => true]);
+            return redirect($role === 'teacher' ? '/teacher/settings' : '/student/profile');
         }
 
-        if ($role === 'student') {
-            return redirect('/student/profile');
+        if (in_array($role, ['admin', 'teacher', 'student'], true)) {
+            return redirect('/' . $role . '/dashboard');
         }
 
         return redirect('/login')->with('success', 'Account activated. You can log in now.');

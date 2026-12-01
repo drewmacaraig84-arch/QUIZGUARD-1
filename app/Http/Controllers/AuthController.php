@@ -85,11 +85,18 @@ class AuthController extends Controller
 
         ActivityLog::record($user->school_id_num, $user->role, 'LOGIN', 'User logged in');
 
+        $role = strtolower(trim((string) $user->role));
+        if (in_array($role, ['teacher', 'student'], true) && !$user->password_changed) {
+            session(['prompt_password_change' => true]);
+            return redirect($role === 'teacher' ? '/teacher/settings' : '/student/profile')
+                ->with('error', 'You must change your temporary password before continuing.');
+        }
+
         // each role goes to its own dashboard
-        if ($user->role === 'admin') {
+        if ($role === 'admin') {
             return redirect('/admin/dashboard');
         }
-        if ($user->role === 'teacher') {
+        if ($role === 'teacher') {
             return redirect('/teacher/dashboard');
         }
 

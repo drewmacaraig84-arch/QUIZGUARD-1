@@ -168,14 +168,22 @@ class AttemptController extends Controller
             return back()->withErrors(['current_password' => 'Your current password is incorrect.']);
         }
 
+        $wasFirstTime = !$user->password_changed;
+
+        // Mark password as changed after first-time update.
         User::where('user_id', $user->user_id)->update([
-            'password_hash' => Hash::make($request->new_password),
+            'password_hash'    => Hash::make($request->new_password),
+            'password_changed' => true,
         ]);
 
         // Clear verification prompt flag after saving password
         session()->forget('prompt_password_change');
 
         ActivityLog::record($user->school_id_num, $user->role, 'PASSWORD_CHANGED', 'Changed own password');
+
+        if ($wasFirstTime) {
+            return redirect('/student/dashboard')->with('success', 'Your password has been updated. Welcome to DWCC QuizGuard!');
+        }
 
         return back()->with('success', 'Your password has been updated successfully.');
     }
@@ -230,11 +238,6 @@ class AttemptController extends Controller
             ->where('attempt_id', $attempt->attempt_id)
             ->where('question_id', $question->question_id)
             ->first();
-
-        // Block modifying prior question answers when backtracking is disabled
-        if ($existing && ($attempt->quiz->disable_backtracking ?? false)) {
-            return response()->json(['saved' => false, 'locked' => true], 403);
-        }
 
         if ($existing) {
             DB::table('student_answers')
