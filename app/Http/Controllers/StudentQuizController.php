@@ -22,11 +22,12 @@ class StudentQuizController extends Controller
         $studentId = (int) ($user->user_id ?? $user->id ?? 0);
         $code      = trim((string) $request->query('code', ''));
 
+        AttemptController::finalizeExpiredAttemptsForStudent($studentId);
+
         // Verify quiz code exists and student is enrolled
         if ($code !== '') {
-            $quizByCode = Quiz::with('section')
+            $quizByCode = Quiz::with(['subject', 'section'])
                 ->where('quiz_code', strtoupper($code))
-                ->where('status', 'active')
                 ->first();
 
             if (!$quizByCode) {
@@ -51,6 +52,22 @@ class StudentQuizController extends Controller
                 );
             }
 
+            $hasRetake      = AttemptController::hasActiveApprovedRetake($quizByCode, $studentId);
+            $effectiveClose = AttemptController::getEffectiveClosingAt($quizByCode, $studentId);
+
+            if (!$hasRetake && $quizByCode->status !== 'active') {
+                return redirect('/student/quizzes')->with('error', 'Quiz code "' . $code . '" is not active.');
+            }
+            if ($hasRetake && (($quizByCode->subject && $quizByCode->subject->status !== 'active') || ($quizByCode->section && $quizByCode->section->status !== 'active'))) {
+                return redirect('/student/quizzes')->with('error', 'This subject or section is inactive.');
+            }
+            if (!$hasRetake && $quizByCode->open_at && $now->lt($quizByCode->open_at)) {
+                return redirect('/student/quizzes')->with('error', 'This quiz is not open yet.');
+            }
+            if ($effectiveClose && $now->gt($effectiveClose)) {
+                return redirect('/student/quizzes')->with('error', 'This quiz has already closed.');
+            }
+
             return view('student.instructions', ['quiz' => $quizByCode]);
         }
 
@@ -60,14 +77,43 @@ class StudentQuizController extends Controller
             ? DB::table($pivotTable)->where('student_id', $studentId)->pluck('section_id')
             : collect();
 
+        $usedCounts = Attempt::where('student_id', $studentId)
+            ->select('quiz_id', DB::raw('count(*) as count'))
+            ->groupBy('quiz_id')
+            ->pluck('count', 'quiz_id');
+
+        $approvedByQuiz = Attempt::where('student_id', $studentId)
+            ->where('appeal_status', 'approved')
+            ->get()
+            ->groupBy('quiz_id');
+
         // Fetch available quizzes currently open for student sections
         $availableQuizzes = Quiz::with('subject')
-            ->where('status', 'active')
             ->whereIn('section_id', $sectionIds)
-            ->where('open_at', '<=', $now)
-            ->where('closed_at', '>=', $now)
             ->orderBy('closed_at')
-            ->get();
+            ->get()
+            ->filter(function ($quiz) use ($now, $usedCounts, $approvedByQuiz) {
+                $retakes      = $approvedByQuiz->get($quiz->quiz_id, collect());
+                $activeRetake = $retakes->first(fn($r) => $r->retake_until && $r->retake_until->gte($now));
+                $isOpen       = $quiz->status === 'active'
+                    && (!$quiz->open_at || $quiz->open_at->lte($now))
+                    && (!$quiz->closed_at || $quiz->closed_at->gte($now));
+
+                if (!$isOpen && !$activeRetake) {
+                    return false;
+                }
+
+                $used    = $usedCounts->get($quiz->quiz_id, 0);
+                $allowed = $quiz->attempts_allowed ? ((int) $quiz->attempts_allowed + $retakes->count()) : 0;
+
+                if ($allowed > 0 && $used >= $allowed) {
+                    return false;
+                }
+                $quiz->approved_retake_until = $activeRetake?->retake_until;
+
+                return true;
+            })
+            ->values();
 
         // Fetch upcoming quizzes scheduled for student sections
         $upcomingQuizzes = Quiz::with('subject')

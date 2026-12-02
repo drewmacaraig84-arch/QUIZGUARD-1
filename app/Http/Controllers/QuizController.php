@@ -41,6 +41,7 @@ class QuizController extends Controller
     public function index()
     {
         $quizzes = Quiz::with(['subject', 'section'])
+            ->withCount(['attempts as pending_appeals_count' => fn($q) => $q->where('appeal_status', 'pending')])
             ->where('teacher_id', Auth::id())
             ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
             ->orderBy('open_at', 'desc')

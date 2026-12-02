@@ -98,6 +98,7 @@ Route::middleware(['auth', 'role:teacher'])->group(function () {
     Route::get('/teacher/quizzes/{id}/results', [TeacherResultController::class, 'results']);
     Route::get('/teacher/attempts/{id}', [TeacherResultController::class, 'attempt']);
     Route::post('/teacher/attempts/{attemptId}/answers/{answerId}/toggle-grade', [TeacherResultController::class, 'toggleAnswerGrade']);
+    Route::post('/teacher/attempts/{attemptId}/appeal/review', [TeacherResultController::class, 'reviewAppeal']);
 
     // Quiz report export to teacher email
     Route::post('/teacher/quizzes/{id}/results/email', [TeacherResultController::class, 'emailReport']);
@@ -136,6 +137,7 @@ Route::middleware(['auth', 'role:student'])->group(function () {
     Route::post('/student/attempts/{id}/answer', [AttemptController::class, 'saveAnswer']);
     Route::post('/student/attempts/{id}/submit', [AttemptController::class, 'submit']);
     Route::get('/student/attempts/{id}/result', [AttemptController::class, 'result'])->name('student.submitted');
+    Route::post('/student/attempts/{id}/appeal', [AttemptController::class, 'submitAppeal']);
 
     // Anti-cheat
     Route::post('/student/attempts/{id}/violation', [ViolationLogController::class, 'store']);

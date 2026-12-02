@@ -110,7 +110,8 @@
             })
             ->values();
 
-        $isPrompted = (bool) (session('prompt_password_change') || ($loggedStudent && !$loggedStudent->password_changed));
+        $isPrompted =
+            (bool) (session('prompt_password_change') || ($loggedStudent && !$loggedStudent->password_changed));
         $shouldOpenPasswordModal =
             $isPrompted || $errors->hasAny(['current_password', 'new_password', 'new_password_confirmation']);
     @endphp
@@ -259,27 +260,28 @@
                                         </span>
                                         <p class="text-[11px] text-slate-400 mt-0.5">
                                             {{ $submittedAt }} &bull;
-                                            <span
-                                                class="{{ $violations === 0 ? 'text-emerald-700' : 'text-amber-700' }} font-medium">
+                                            <span class="{{ $violations === 0 ? 'text-emerald-700' : 'text-amber-700' }} font-medium">
                                                 {{ $violations }} {{ $violations === 1 ? 'violation' : 'violations' }}
                                             </span>
                                             &bull; <span class="text-[#11422d] font-semibold">Click to view details</span>
+                                            @if (($attempt->status ?? '') === 'auto_submitted')
+                                                &bull; <a href="{{ url('/student/attempts/' . $attempt->attempt_id . '/result') }}"
+                                                    onclick="event.stopPropagation()" class="text-amber-700 font-bold hover:underline">Appeal / Status
+                                                    &rarr;</a>
+                                            @endif
                                         </p>
                                     </div>
                                     <div class="flex items-center gap-3 shrink-0">
-                                        <span
-                                            class="font-black text-slate-900 text-base">{{ $attempt->score }}/{{ $attempt->total_points }}
+                                        <span class="font-black text-slate-900 text-base">{{ $attempt->score }}/{{ $attempt->total_points }}
                                             ({{ $transmuted }}%)
                                         </span>
-                                        <span
-                                            class="px-3 py-1 rounded-full text-[11px] font-bold uppercase border {{ $passed ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60' : 'bg-rose-50 text-rose-700 border-rose-200/60' }}">
+                                        <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase border {{ $passed ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60' : 'bg-rose-50 text-rose-700 border-rose-200/60' }}">
                                             {{ $passed ? 'Passed' : 'Failed' }}
                                         </span>
                                     </div>
                                 </button>
                             @else
-                                <div
-                                    class="w-full py-4 flex items-center justify-between gap-4 text-left px-2 rounded-xl opacity-75 cursor-not-allowed">
+                                <div class="w-full py-4 flex items-center justify-between gap-4 text-left px-2 rounded-xl opacity-75">
                                     <div class="min-w-0">
                                         <span class="font-bold text-slate-900 text-sm block">
                                             {{ $attempt->quiz->title ?? 'Quiz Attempt' }}
@@ -290,18 +292,21 @@
                                                 class="{{ $violations === 0 ? 'text-emerald-700' : 'text-amber-700' }} font-medium">
                                                 {{ $violations }} {{ $violations === 1 ? 'violation' : 'violations' }}
                                             </span>
-                                            &bull; <span class="text-slate-400 font-semibold">Review disabled by
-                                                teacher</span>
+                                            &bull; <span class="text-slate-400 font-semibold">Review disabled by teacher</span>
+                                            @if (($attempt->status ?? '') === 'auto_submitted')
+                                                &bull; <a href="{{ url('/student/attempts/' . $attempt->attempt_id . '/result') }}"
+                                                    class="text-amber-700 font-bold hover:underline">Appeal / Status
+                                                    &rarr;</a>
+                                            @endif
                                         </p>
                                     </div>
-                                    <div class="flex items-center gap-3 shrink-0">
-                                        <span
-                                            class="font-black text-slate-900 text-base">{{ $attempt->score }}/{{ $attempt->total_points }}
-                                            ({{ $transmuted }}%)</span>
-                                        <span
-                                            class="px-3 py-1 rounded-full text-[11px] font-bold uppercase border {{ $passed ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60' : 'bg-rose-50 text-rose-700 border-rose-200/60' }}">
-                                            {{ $passed ? 'Passed' : 'Failed' }}
-                                        </span>
+                                        <div class="flex items-center gap-3 shrink-0">
+                                            <span class="font-black text-slate-900 text-base">{{ $attempt->score }}/{{ $attempt->total_points }}
+                                                ({{ $transmuted }}%)</span>
+                                            <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase border {{ $passed ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60' : 'bg-rose-50 text-rose-700 border-rose-200/60' }}">
+                                                {{ $passed ? 'Passed' : 'Failed' }}
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
                             @endif
@@ -372,7 +377,8 @@
                 Your quiz activity is recorded strictly for academic evaluation in compliance with the <strong>Data Privacy
                     Act of 2012 (RA 10173)</strong>.
             </p>
-            <button type="button" onclick="togglePrivacyModal(false)" class="w-full py-2.5 bg-[#11422d] hover:bg-[#0d3423] text-white text-xs font-bold rounded-xl transition">
+            <button type="button" onclick="togglePrivacyModal(false)"
+                class="w-full py-2.5 bg-[#11422d] hover:bg-[#0d3423] text-white text-xs font-bold rounded-xl transition">
                 Close
             </button>
         </div>
@@ -394,34 +400,42 @@
             </div>
 
             @if ($isPrompted)
-                <div class="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-[11px] text-amber-900 font-semibold">
+                <div
+                    class="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-[11px] text-amber-900 font-semibold">
                     Action required: Your email is verified. You must set a personal password before accessing your quizzes.
                 </div>
             @endif
 
-            <form id="studentPasswordForm" action="{{ url('/student/profile/password') }}" method="POST" novalidate class="space-y-3.5">
+            <form id="studentPasswordForm" action="{{ url('/student/profile/password') }}" method="POST" novalidate
+                class="space-y-3.5">
                 @csrf
 
                 <div>
-                    <label for="student_current_password" class="block text-xs font-semibold text-slate-700 mb-1">Current password</label>
+                    <label for="student_current_password" class="block text-xs font-semibold text-slate-700 mb-1">Current
+                        password</label>
                     <input type="password" id="student_current_password" name="current_password"
                         value="{{ $isPrompted ? '••••••••' : '' }}" {{ $isPrompted ? 'readonly' : '' }}
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:border-[#11422d] focus:outline-none {{ $isPrompted ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : '' }}">
-                    <p id="student_current_error" class="text-[11px] text-rose-600 font-semibold mt-1 {{ $errors->has('current_password') ? '' : 'hidden' }}">
+                    <p id="student_current_error"
+                        class="text-[11px] text-rose-600 font-semibold mt-1 {{ $errors->has('current_password') ? '' : 'hidden' }}">
                         {{ $errors->first('current_password') }}
                     </p>
                 </div>
 
                 <div>
-                    <label for="student_new_password" class="block text-xs font-semibold text-slate-700 mb-1">New password</label>
+                    <label for="student_new_password" class="block text-xs font-semibold text-slate-700 mb-1">New
+                        password</label>
                     <div class="relative">
-                        <input type="password" id="student_new_password" name="new_password" oninput="evaluateStudentPassword()"
+                        <input type="password" id="student_new_password" name="new_password"
+                            oninput="evaluateStudentPassword()"
                             class="no-clipboard w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-xs focus:border-[#11422d] focus:outline-none">
                         <button type="button" onclick="togglePasswordVisibility('student_new_password', this)"
                             class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-700"
                             title="Show/Hide password">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                 <path stroke-linecap="round" stroke-linejoin="round"
                                     d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                             </svg>
@@ -559,19 +573,19 @@
                             const yourAns = ans.formatted_student_answer || ans.student_answer || '—';
                             const rightAns = ans.formatted_correct_answer || ans.correct_answers || '—';
                             return `
-                                            <div class="py-3.5 space-y-1">
-                                                <div class="flex items-start justify-between gap-2">
-                                                    <span class="font-bold text-slate-900">Q${i + 1}. ${escapeHtml(ans.question_text)}</span>
-                                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${Number(ans.is_correct) === 1 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}">
-                                                        ${Number(ans.is_correct) === 1 ? 'CORRECT' : 'WRONG'}
-                                                    </span>
+                                                <div class="py-3.5 space-y-1">
+                                                    <div class="flex items-start justify-between gap-2">
+                                                        <span class="font-bold text-slate-900">Q${i + 1}. ${escapeHtml(ans.question_text)}</span>
+                                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${Number(ans.is_correct) === 1 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}">
+                                                            ${Number(ans.is_correct) === 1 ? 'CORRECT' : 'WRONG'}
+                                                        </span>
+                                                    </div>
+                                                    <p class="text-slate-600">
+                                                        Your answer: <strong class="text-slate-900">${ans.formatted_student_answer || ans.student_answer || '—'}</strong>
+                                                        ${Number(ans.is_correct) !== 1 ? ` &bull; Correct answer: <strong class="text-emerald-700">${ans.formatted_correct_answer || ans.correct_answers}</strong>` : ''}
+                                                    </p>
                                                 </div>
-                                                <p class="text-slate-600">
-                                                    Your answer: <strong class="text-slate-900">${ans.formatted_student_answer || ans.student_answer || '—'}</strong>
-                                                    ${Number(ans.is_correct) !== 1 ? ` &bull; Correct answer: <strong class="text-emerald-700">${ans.formatted_correct_answer || ans.correct_answers}</strong>` : ''}
-                                                </p>
-                                            </div>
-                                        `;
+                                            `;
                         }).join('')}
                     </div>
                 `;

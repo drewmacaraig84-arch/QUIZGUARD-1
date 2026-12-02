@@ -18,11 +18,20 @@ class Attempt extends Model
         'total_points',
         'status',
         'violation_count',
+        'appeal_status',
+        'appeal_reason',
+        'appeal_submitted_at',
+        'appeal_reviewed_at',
+        'teacher_remarks',
+        'retake_until',
     ];
 
     protected $casts = [
         'started_at' => 'datetime',
         'submitted_at' => 'datetime',
+        'appeal_submitted_at' => 'datetime',
+        'appeal_reviewed_at'  => 'datetime',
+        'retake_until'        => 'datetime',
     ];
 
     // Get the quiz linked to this student attempt.

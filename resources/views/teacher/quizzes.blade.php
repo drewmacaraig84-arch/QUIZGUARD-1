@@ -133,6 +133,14 @@
                                             <span>Live</span>
                                         </a>
 
+                                        @if (($quiz->pending_appeals_count ?? 0) > 0)
+                                            <a href="{{ url('/teacher/quizzes/' . $quiz->quiz_id . '/results') }}"
+                                                class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                                {{ $quiz->pending_appeals_count }}
+                                                {{ \Illuminate\Support\Str::plural('Appeal', $quiz->pending_appeals_count) }}
+                                            </a>
+                                        @endif
+
                                         <a href="{{ url('/teacher/quizzes/' . $quiz->quiz_id . '/results') }}"
                                             class="text-xs font-bold text-emerald-700 hover:text-emerald-900 transition">
                                             Results

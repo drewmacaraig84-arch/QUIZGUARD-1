@@ -136,6 +136,48 @@ class TeacherResultController extends Controller
         );
     }
 
+        public function reviewAppeal(Request $request, $attemptId)
+    {
+        $request->validate([
+            'decision'        => 'required|in:approved,rejected',
+            'retake_until'    => 'required_if:decision,approved|nullable|date|after:now',
+            'teacher_remarks' => 'nullable|string|max:255',
+        ], [
+            'retake_until.required_if' => 'Please set a retake deadline when approving an appeal.',
+            'retake_until.after'       => 'The retake deadline must be in the future.',
+        ]);
+
+        $attempt = Attempt::with(['quiz', 'student'])
+            ->where('attempt_id', $attemptId)
+            ->whereHas('quiz', fn($q) => $q->where('teacher_id', Auth::id()))
+            ->firstOrFail();
+
+        $decision = $request->decision;
+
+        $attempt->update([
+            'appeal_status'      => $decision,
+            'retake_until'       => $decision === 'approved' ? $request->retake_until : null,
+            'teacher_remarks'    => trim((string) $request->teacher_remarks) ?: null,
+            'appeal_reviewed_at' => now(),
+        ]);
+
+        $studentIdNum = $attempt->student->school_id_num ?? $attempt->student_id;
+
+        ActivityLog::record(
+            Auth::user()->school_id_num,
+            Auth::user()->role,
+            'RETAKE_APPEAL_' . strtoupper($decision),
+            ucfirst($decision) . " retake appeal for student {$studentIdNum} on quiz {$attempt->quiz->title}"
+        );
+
+        return back()->with(
+            'success',
+            $decision === 'approved'
+                ? "Retake approved for student ID {$studentIdNum} until " . Carbon::parse($request->retake_until)->format('M d, g:i A') . '.'
+                : "Retake appeal rejected for student ID {$studentIdNum}."
+        );
+    }
+
     // Delegate single quiz email export to shared report template
     public function emailReport(Request $request, $quizId)
     {
@@ -188,6 +230,13 @@ class TeacherResultController extends Controller
             ->where('status', '!=', 'in_progress')
             ->orderByDesc('score')
             ->orderByDesc('submitted_at')
+            ->get();
+
+        $appeals = Attempt::with('student')
+            ->where('quiz_id', $quiz->quiz_id)
+            ->whereNotNull('appeal_status')
+            ->orderByRaw("CASE WHEN appeal_status = 'pending' THEN 0 ELSE 1 END")
+            ->orderByDesc('appeal_submitted_at')
             ->get();
 
         $questions = Question::where('bank_id', $quiz->bank_id)
@@ -301,6 +350,7 @@ class TeacherResultController extends Controller
             'questions'        => $questions,
             'studentRows'      => $studentRows,
             'questionStats'    => $questionStats,
+            'appeals'          => $appeals,
             'submittedCount'   => $submittedCount,
             'highestScore'     => $highestScore,
             'maxPoints'        => $maxPoints,
