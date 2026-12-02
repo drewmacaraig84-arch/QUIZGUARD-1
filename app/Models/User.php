@@ -44,21 +44,23 @@ class User extends Authenticatable
         return $this->password_hash;
     }
 
-    // makes a new 6-digit code, saves it hashed and emails it
+    // makes a new 6-digit code, emails it, and saves it hashed
     public function sendOtp()
     {
-        $otp = random_int(100000, 999999);   // random_int is secure
+        $otp = (string) random_int(100000, 999999);   // random_int is secure
+
+        Mail::send(['html' => 'emails.otp', 'text' => 'emails.otp_text'], [
+            'user' => $this,
+            'otp'  => $otp,
+        ], function ($m) {
+            $m->to($this->dwcc_email)->subject('DWCC QuizGuard Verification Code');
+        });
 
         $this->update([
-            'otp_hash'       => Hash::make((string) $otp),
+            'otp_hash'       => Hash::make($otp),
             'otp_expires_at' => now()->addMinutes(10),
             'otp_attempts'   => 0,
         ]);
-
-        // plain text email
-        Mail::raw("Your QuizGuard verification code is $otp. It expires in 10 minutes.", function ($m) {
-            $m->to($this->dwcc_email)->subject('QuizGuard verification code');
-        });
     }
 
     // Get all subjects created by this teacher user.
