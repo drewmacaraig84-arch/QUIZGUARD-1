@@ -130,18 +130,29 @@
         <!-- RIGHT COLUMN: Privacy Notice & Launch Button -->
         <div class="lg:col-span-5 space-y-6">
             <div
-                class="bg-emerald-50/70 border border-emerald-200/70 p-6 rounded-2xl text-xs sm:text-sm text-emerald-950 space-y-2.5">
+                class="bg-emerald-50/70 border border-emerald-200/70 p-6 rounded-2xl text-xs sm:text-sm text-emerald-950 space-y-3">
                 <div class="flex items-center gap-2 font-bold text-emerald-900 text-sm">
                     <svg class="w-5 h-5 text-emerald-700 shrink-0" fill="none" stroke="currentColor" stroke-width="2"
                         viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round"
                             d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                     </svg>
-                    <span>Data Privacy Notice</span>
+                    <span>Data Privacy &amp; Terms</span>
                 </div>
                 <p class="text-xs leading-relaxed text-emerald-900/90">
-                    Your quiz activity is recorded in line with the <strong>Data Privacy Act of 2012 (RA 10173)</strong>.
+                    In compliance with the <strong>Data Privacy Act of 2012 (RA 10173)</strong>, your answers, scores,
+                    question timing, and session integrity events (tab switches, focus loss, full-screen exits) are
+                    recorded strictly for academic evaluation by authorized DWCC instructors.
                 </p>
+                <div class="flex flex-wrap items-center gap-3 pt-1 text-xs font-bold text-[#11422d]">
+                    <button type="button" onclick="togglePrivacyModal(true)" class="underline hover:text-emerald-900 cursor-pointer">
+                        Read Data Privacy Notice
+                    </button>
+                    <span class="text-emerald-300">&bull;</span>
+                    <button type="button" onclick="toggleTermsModal(true)" class="underline hover:text-emerald-900 cursor-pointer">
+                        Read Terms &amp; Agreement
+                    </button>
+                </div>
             </div>
 
             <!-- Submit form via POST to start quiz attempt -->
@@ -156,9 +167,9 @@
                     <input type="checkbox" id="agreeCheckbox"
                         class="w-5 h-5 mt-0.5 rounded text-[#11422d] focus:ring-emerald-600 border-slate-300">
                     <div class="text-xs text-slate-800">
-                        <span class="font-bold block text-sm text-slate-900">I understand and agree to be monitored</span>
-                        <span class="text-slate-500">I agree to follow the examination code of conduct and anti-cheating
-                            guidelines.</span>
+                        <span class="font-bold block text-sm text-slate-900">I agree to the Terms &amp; Data Privacy Notice</span>
+                        <span class="text-slate-500">I consent to session monitoring and agree to follow the DWCC
+                            examination code of conduct and anti-cheating guidelines.</span>
                     </div>
                 </label>
 
@@ -175,6 +186,8 @@
         </div>
 
     </div>
+
+    @include('partials.legal_modals')
 
     @push('scripts')
         <script>

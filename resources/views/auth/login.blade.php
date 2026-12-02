@@ -31,4 +31,13 @@
         Account not activated yet?
         <a href="/verify-otp" class="font-semibold text-emerald-700 hover:text-emerald-900">Enter your verification code</a>
     </p>
+
+    <p class="text-[11px] text-slate-400 mt-4 leading-relaxed">
+        By logging in, you agree to our
+        <button type="button" onclick="toggleTermsModal(true)" class="font-semibold text-slate-600 hover:text-[#11422d] underline cursor-pointer">Terms &amp; Agreement</button>
+        and
+        <button type="button" onclick="togglePrivacyModal(true)" class="font-semibold text-slate-600 hover:text-[#11422d] underline cursor-pointer">Data Privacy Notice</button>.
+    </p>
+
+    @include('partials.legal_modals')
 @endsection

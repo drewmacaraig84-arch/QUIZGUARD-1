@@ -178,6 +178,21 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
                     </svg>
                 </button>
+                <button type="button" onclick="toggleTermsModal(true)"
+                    class="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 transition text-left">
+                    <div class="flex items-center gap-3">
+                        <svg class="w-4 h-4 text-emerald-700" fill="none" stroke="currentColor" stroke-width="2"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <span>Terms &amp; Agreement</span>
+                    </div>
+                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2"
+                        viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                </button>
                 <button type="button" onclick="togglePasswordModal(true)"
                     class="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 transition text-left">
                     <div class="flex items-center gap-3">
@@ -359,25 +374,7 @@
         </div>
     </div>
 
-    <!-- Data Privacy Modal -->
-    <div id="privacyModal"
-        class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-5 hidden">
-        <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-slate-100 space-y-4">
-            <div class="flex items-center justify-between">
-                <h3 class="text-base font-extrabold text-slate-900">Data Privacy Notice</h3>
-                <button type="button" onclick="togglePrivacyModal(false)"
-                    class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
-            </div>
-            <p class="text-xs leading-relaxed text-slate-600">
-                Your quiz activity is recorded strictly for academic evaluation in compliance with the <strong>Data Privacy
-                    Act of 2012 (RA 10173)</strong>.
-            </p>
-            <button type="button" onclick="togglePrivacyModal(false)"
-                class="w-full py-2.5 bg-[#11422d] hover:bg-[#0d3423] text-white text-xs font-bold rounded-xl transition">
-                Close
-            </button>
-        </div>
-    </div>
+    @include('partials.legal_modals')
 
     <!-- Render change password modal matching data privacy modal style -->
     <div id="changePasswordModal"
