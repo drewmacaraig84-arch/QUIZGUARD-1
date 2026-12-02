@@ -44,14 +44,22 @@ class TeacherSettingsController extends Controller
             return back()->withErrors(['current_password' => 'Your current password is incorrect.']);
         }
 
+        $wasFirstTime = !$user->password_changed;
+
+        // Mark password as changed after first-time update.
         User::where('user_id', $user->user_id)->update([
-            'password_hash' => Hash::make($request->password),
+            'password_hash'    => Hash::make($request->password),
+            'password_changed' => true,
         ]);
 
         // Clear verification prompt flag after saving password
         session()->forget('prompt_password_change');
 
         ActivityLog::record(Auth::user()->school_id_num, Auth::user()->role, 'PASSWORD_CHANGED', 'Changed own password');
+
+        if ($wasFirstTime) {
+            return redirect('/teacher/dashboard')->with('success', 'Password changed. Welcome to DWCC QuizGuard!');
+        }
 
         return back()->with('success', 'Password changed.');
     }

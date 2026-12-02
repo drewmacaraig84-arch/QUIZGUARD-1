@@ -256,6 +256,7 @@
 
                 <!-- BANK MODE: Live Quiz Setup Preview -->
                 <div id="bankPreviewSection" class="hidden space-y-4">
+                    <div id="bankTransmutationBanner" class="rounded-2xl border px-4 py-3 text-xs font-semibold"></div>
                     <div class="bg-white rounded-2xl border border-slate-100 shadow-xs p-6">
                         <div
                             class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4 mb-4">
@@ -299,12 +300,6 @@
                             {{ old('allow_review', false) ? 'checked' : '' }}
                             class="rounded text-[#11422d] focus:ring-emerald-600">
                         <span class="font-medium">Allow students to review answers after submitting</span>
-                    </label>
-                    <label class="flex items-center gap-2.5 cursor-pointer text-xs text-slate-700">
-                        <input type="checkbox" name="disable_backtracking" id="disableBacktrackingInput" value="1"
-                            {{ old('disable_backtracking', false) ? 'checked' : '' }}
-                            class="rounded text-[#11422d] focus:ring-emerald-600">
-                        <span class="font-medium">Prevent going back to previous questions</span>
                     </label>
                 </div>
 
@@ -360,6 +355,7 @@
             const bankCountInput = document.getElementById('bankQuestionCountInput');
 
             const transmutationBanner = document.getElementById('transmutationStatusBanner');
+            const bankTransmutationBanner = document.getElementById('bankTransmutationBanner');
             const questionsContainer = document.getElementById('questionsContainer');
             const manualCountBadge = document.getElementById('manualCountBadge');
 
@@ -376,7 +372,6 @@
             const shuffleQuestionsInput = document.getElementById('shuffleQuestionsInput');
             const shuffleAnswersInput = document.getElementById('shuffleAnswersInput');
             const allowReviewInput = document.getElementById('allowReviewInput');
-            const disableBacktrackingInput = document.getElementById('disableBacktrackingInput');
 
             const summaryTitle = document.getElementById('summaryTitle');
             const summaryList = document.getElementById('summaryList');
@@ -394,6 +389,42 @@
                     .replace(/"/g, '&quot;');
             }
 
+            // Match correct answer against keys, indices, or option text.
+            function isBankOptionCorrect(letter, text, rawCorrect) {
+                let acceptedList = [];
+                if (Array.isArray(rawCorrect)) {
+                    acceptedList = rawCorrect;
+                } else {
+                    const str = String(rawCorrect ?? '').trim();
+                    if (str.startsWith('[')) {
+                        try {
+                            const parsed = JSON.parse(str);
+                            acceptedList = Array.isArray(parsed) ? parsed : [str];
+                        } catch (e) {
+                            acceptedList = [str];
+                        }
+                    } else {
+                        acceptedList = [str];
+                    }
+                }
+
+                const cleanKey = String(letter ?? '').trim().toLowerCase();
+                const cleanText = String(text ?? '').trim().toLowerCase();
+
+                return acceptedList.some(item => {
+                    const acc = String(item ?? '').trim().toLowerCase();
+                    if (!acc) return false;
+                    if (cleanKey === acc || cleanText === acc) return true;
+                    if (/^[a-z]$/.test(acc) && /^[0-9]+$/.test(cleanKey)) {
+                        return String(acc.charCodeAt(0) - 97) === cleanKey;
+                    }
+                    if (/^[0-9]+$/.test(acc) && /^[a-z]$/.test(cleanKey)) {
+                        return String.fromCharCode(97 + Number(acc)) === cleanKey;
+                    }
+                    return false;
+                });
+            }
+
             // Validate total quiz points against SIT transmutation table
             function validateQuizTransmutationPoints(totalPtsOverride = null) {
                 let totalPts = 0;
@@ -407,24 +438,25 @@
                 }
 
                 const isValid = totalPts >= 10 && totalPts <= 100 && (totalPts % 5 === 0);
-                if (!transmutationBanner) return {
+                const targetBanner = modeInput.value === 'bank' ? bankTransmutationBanner : transmutationBanner;
+                if (!targetBanner) return {
                     isValid,
                     totalPts
                 };
 
                 if (isValid) {
                     const suggestedPass = Math.ceil(totalPts / 2);
-                    if (passingScoreInput) passingScoreInput.value = suggestedPass;
+                    if (passingScoreInput && !passingScoreEdited) passingScoreInput.value = suggestedPass;
 
-                    transmutationBanner.className =
+                    targetBanner.className =
                         'rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-800 px-4 py-3 text-xs font-semibold';
-                    transmutationBanner.innerHTML =
+                    targetBanner.innerHTML =
                         `&check; Valid SIT Transmutation Table: <strong>${totalPts} pts total</strong> (Passing score: <strong>${suggestedPass} pts</strong> = 75%).`;
                 } else {
                     const nextValid = totalPts < 10 ? 10 : Math.min(100, Math.ceil(totalPts / 5) * 5);
-                    transmutationBanner.className =
+                    targetBanner.className =
                         'rounded-2xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-3 text-xs font-semibold';
-                    transmutationBanner.innerHTML =
+                    targetBanner.innerHTML =
                         `Total points: <strong>${totalPts} pts</strong>. SIT Transmutation requires multiples of 5 from <strong>10 to 100 pts</strong> (e.g., reach <strong>${nextValid} pts</strong> to publish).`;
                 }
 
@@ -517,8 +549,13 @@
                     bankCountInput.disabled = isManual;
                     bankCountInput.required = !isManual;
                 }
+
                 questionsContainer.querySelectorAll('input, textarea, select').forEach(el => {
                     el.disabled = !isManual;
+                });
+
+                previewList.querySelectorAll('input, textarea, select').forEach(el => {
+                    el.disabled = isManual;
                 });
 
                 if (isManual) {
@@ -574,14 +611,14 @@
                         <p class="text-[11px] font-semibold text-slate-500">Answer Choices (select the correct answer)</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             ${['A', 'B', 'C', 'D'].map(letter => `
-                                            <label class="mc-row flex items-center gap-2 p-2 rounded-xl border ${correct === letter ? 'border-emerald-400 bg-emerald-50/50' : 'border-slate-200'}">
-                                                <input type="radio" class="mc-radio" name="questions[${idx}][correct_radio]" value="${letter}" ${correct === letter ? 'checked' : ''}>
-                                                <span class="text-xs font-bold text-slate-600 w-4">${letter}.</span>
-                                                <input type="text" name="questions[${idx}][options][${letter}]" value="${escapeHtml(options[letter] || '')}"
-                                                    placeholder="Choice ${letter}${letter === 'C' || letter === 'D' ? ' (optional)' : ''}"
-                                                    class="mc-opt flex-1 bg-transparent text-xs focus:outline-none">
-                                            </label>
-                                        `).join('')}
+                                                    <label class="mc-row flex items-center gap-2 p-2 rounded-xl border ${correct === letter ? 'border-emerald-400 bg-emerald-50/50' : 'border-slate-200'}">
+                                                        <input type="radio" class="mc-radio" name="questions[${idx}][correct_radio]" value="${letter}" ${correct === letter ? 'checked' : ''}>
+                                                        <span class="text-xs font-bold text-slate-600 w-4">${letter}.</span>
+                                                        <input type="text" name="questions[${idx}][options][${letter}]" value="${escapeHtml(options[letter] || '')}"
+                                                            placeholder="Choice ${letter}${letter === 'C' || letter === 'D' ? ' (optional)' : ''}"
+                                                            class="mc-opt flex-1 bg-transparent text-xs focus:outline-none">
+                                                    </label>
+                                                `).join('')}
                         </div>
                     </div>
 
@@ -671,7 +708,22 @@
                 updateSummary();
             }
 
-            // Render live preview of questions from selected bank
+            function updateBankQuestionTotals(bank, requested) {
+                const previewPts = bank.questions
+                    .slice(0, requested)
+                    .reduce((sum, q) => sum + Math.max(1, parseInt(q.points || 1, 10)), 0);
+
+                if (modeInput.value === 'bank') {
+                    updateDefaultPassingScore(previewPts);
+                    validateQuizTransmutationPoints(previewPts);
+                }
+
+                previewSubtitle.textContent =
+                    `${bank.title} (${bank.subject}) — pulling ${requested} of ${bank.questions.length} questions (${previewPts} pts)`;
+                updateSummary();
+            }
+
+            // Render editable preview of questions from selected bank
             function renderBankPreview() {
                 const bankId = bankSelect ? bankSelect.value : null;
                 const bank = bankId ? banks[bankId] : null;
@@ -697,18 +749,6 @@
                     bankCountInput.max = Math.max(1, total);
                 }
 
-                const previewPts = bank.questions
-                    .slice(0, requested)
-                    .reduce((sum, q) => sum + parseInt(q.points || 1, 10), 0);
-
-                if (modeInput.value === 'bank') {
-                    updateDefaultPassingScore(previewPts);
-                    validateQuizTransmutationPoints(previewPts);
-                }
-
-                previewSubtitle.textContent =
-                    `${bank.title} (${bank.subject}) — pulling ${requested} of ${total} questions (${previewPts} pts)`;
-
                 const shufQ = shuffleQuestionsInput.checked;
                 const shufA = shuffleAnswersInput.checked;
                 previewOrderTag.textContent =
@@ -717,48 +757,204 @@
                 if (total === 0) {
                     previewList.innerHTML =
                         '<p class="text-xs text-slate-400 text-center py-8">This bank has no active questions.</p>';
+                    updateBankQuestionTotals(bank, 0);
                     return;
                 }
 
                 previewList.innerHTML = bank.questions.map((q, idx) => {
                     const isMc = q.question_type === 'multiple_choice';
                     const included = idx < requested;
+                    const qId = q.question_id;
+                    const disabledAttr = included && modeInput.value === 'bank' ? '' : 'disabled';
                     let bodyHtml = '';
+                    let editFieldsHtml = '';
 
                     if (isMc && q.options) {
+                        const isNumericKeys = Object.keys(q.options).every(k => /^[0-9]+$/.test(String(k)));
+
                         bodyHtml = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">` +
                             Object.entries(q.options).map(([letter, text]) => {
-                                const isCorrect = letter.toUpperCase() === String(q.correct_answers)
-                                    .toUpperCase();
+                                const isCorrect = isBankOptionCorrect(letter, text, q.correct_answers);
+                                const displayKey = isNumericKeys ? String.fromCharCode(65 + Number(
+                                    letter)) : letter;
                                 return `<div class="px-3 py-1.5 rounded-lg text-xs border ${isCorrect ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-semibold' : 'bg-slate-50 border-slate-200 text-slate-600'}">
-                                    ${escapeHtml(letter)}. ${escapeHtml(text)} ${isCorrect ? '✓' : ''}
+                                    ${escapeHtml(displayKey)}. ${escapeHtml(text)} ${isCorrect ? '✓' : ''}
                                 </div>`;
                             }).join('') + `</div>`;
+
+                        editFieldsHtml = `
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                ${Object.entries(q.options).map(([letter, text]) => {
+                                    const isCorrect = isBankOptionCorrect(letter, text, q.correct_answers);
+                                    const displayKey = isNumericKeys ? String.fromCharCode(65 + Number(letter)) : letter;
+                                    const radioVal = isNumericKeys ? text : letter;
+                                    return `
+                                        <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/50 text-xs">
+                                            <input type="radio" class="bank-edit-mc-correct" name="bank_correct_radio_${qId}"
+                                                value="${escapeHtml(radioVal)}" data-numeric="${isNumericKeys ? '1' : '0'}"
+                                                ${isCorrect ? 'checked' : ''} ${disabledAttr}>
+                                            <span class="font-bold text-slate-600">${escapeHtml(displayKey)}.</span>
+                                            <input type="text" class="bank-edit-opt flex-1 bg-transparent focus:outline-none"
+                                                name="bank_questions[${qId}][options][${escapeHtml(letter)}]"
+                                                data-qidx="${idx}" data-letter="${escapeHtml(letter)}"
+                                                value="${escapeHtml(text)}" ${disabledAttr}>
+                                        </label>`;
+                                }).join('')}
+                            </div>
+                            <input type="hidden" class="bank-edit-correct-hidden"
+                                name="bank_questions[${qId}][correct_answers]"
+                                value="${escapeHtml(Array.isArray(q.correct_answers) ? (q.correct_answers[0] ?? '') : q.correct_answers)}" ${disabledAttr}>
+                        `;
                     } else {
                         bodyHtml = `<p class="mt-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 inline-block px-2.5 py-1 rounded-lg font-medium">
                             Answer: ${escapeHtml(q.correct_answers)}
                         </p>`;
+
+                        editFieldsHtml = `
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Correct Answer</label>
+                                <input type="text" class="bank-edit-id-correct w-full border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
+                                    name="bank_questions[${qId}][correct_answers]" data-qidx="${idx}"
+                                    value="${escapeHtml(q.correct_answers)}" ${disabledAttr}>
+                            </div>
+                        `;
                     }
 
                     return `
-                        <div class="p-4 rounded-xl border ${included ? 'border-slate-200 bg-white' : 'border-dashed border-slate-200 bg-slate-50/70 opacity-60'}">
-                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <div class="bank-preview-card p-4 rounded-xl border ${included ? 'border-slate-200 bg-white' : 'border-dashed border-slate-200 bg-slate-50/70 opacity-60'}" data-qidx="${idx}">
+                            ${included ? `<input type="hidden" name="bank_questions[${qId}][question_id]" value="${qId}" ${disabledAttr}>` : ''}
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                                 <div class="flex items-center gap-2">
                                     <span class="text-xs font-bold text-slate-900">#${idx + 1}</span>
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600">
                                         ${isMc ? 'Multiple Choice' : 'Identification'}
                                     </span>
-                                    ${!shufQ && !included ? '<span class="text-[10px] text-slate-400">(outside selected count)</span>' : ''}
+                                    ${!included ? '<span class="text-[10px] text-slate-400">(outside selected count)</span>' : ''}
                                 </div>
-                                <span class="text-[11px] font-semibold text-slate-500">${q.points} pt${q.points > 1 ? 's' : ''}</span>
+                                <div class="flex items-center gap-2">
+                                    ${included ? `
+                                                <button type="button" class="bank-toggle-edit px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                                                    Edit
+                                                </button>
+                                                <div class="flex items-center gap-1">
+                                                    <input type="number" min="1" required
+                                                        name="bank_questions[${qId}][points]"
+                                                        data-qidx="${idx}"
+                                                        value="${q.points}"
+                                                        ${disabledAttr}
+                                                        class="bank-q-points w-14 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold text-center text-slate-800 focus:border-[#11422d] focus:outline-none">
+                                                    <span class="text-[11px] font-semibold text-slate-500">pts</span>
+                                                </div>
+                                            ` : `<span class="text-[11px] font-semibold text-slate-500">${q.points} pt${q.points > 1 ? 's' : ''}</span>`}
+                                </div>
                             </div>
-                            <p class="text-xs font-medium text-slate-800">${escapeHtml(q.question_text)}</p>
-                            ${bodyHtml}
+
+                            <div class="bank-view-mode">
+                                <p class="bank-view-text text-xs font-medium text-slate-800">${escapeHtml(q.question_text)}</p>
+                                ${bodyHtml}
+                            </div>
+
+                            ${included ? `
+                                        <div class="bank-edit-mode hidden space-y-3 mt-2 pt-2 border-t border-slate-100">
+                                            <div>
+                                                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Question Prompt</label>
+                                                <textarea rows="2" class="bank-edit-text w-full border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
+                                                    name="bank_questions[${qId}][question_text]" data-qidx="${idx}" ${disabledAttr}>${escapeHtml(q.question_text)}</textarea>
+                                            </div>
+                                            ${editFieldsHtml}
+                                        </div>
+                                    ` : ''}
                         </div>
                     `;
                 }).join('');
 
-                updateSummary();
+                bindBankPreviewEvents(bank, requested);
+                updateBankQuestionTotals(bank, requested);
+            }
+
+            // Sync inline edits in preview back to bank data.
+            function bindBankPreviewEvents(bank, requested) {
+                // Toggle inline edit fields on preview question cards.
+                previewList.querySelectorAll('.bank-toggle-edit').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const card = btn.closest('.bank-preview-card');
+                        const editBox = card?.querySelector('.bank-edit-mode');
+                        const viewBox = card?.querySelector('.bank-view-mode');
+                        if (!editBox || !viewBox) return;
+
+                        const opening = editBox.classList.contains('hidden');
+                        editBox.classList.toggle('hidden', !opening);
+                        viewBox.classList.toggle('hidden', opening);
+                        btn.textContent = opening ? 'Done' : 'Edit';
+
+                        if (!opening) {
+                            renderBankPreview();
+                        }
+                    });
+                });
+
+                previewList.querySelectorAll('.bank-q-points').forEach(inp => {
+                    inp.addEventListener('input', () => {
+                        const idx = Number(inp.dataset.qidx);
+                        if (bank.questions[idx]) {
+                            bank.questions[idx].points = Math.max(1, parseInt(inp.value || '1', 10));
+                        }
+                        updateBankQuestionTotals(bank, requested);
+                    });
+                });
+
+                previewList.querySelectorAll('.bank-edit-text').forEach(ta => {
+                    ta.addEventListener('input', () => {
+                        const idx = Number(ta.dataset.qidx);
+                        if (bank.questions[idx]) {
+                            bank.questions[idx].question_text = ta.value;
+                        }
+                    });
+                });
+
+                previewList.querySelectorAll('.bank-edit-opt').forEach(inp => {
+                    inp.addEventListener('input', () => {
+                        const idx = Number(inp.dataset.qidx);
+                        const letter = inp.dataset.letter;
+                        if (bank.questions[idx]?.options) {
+                            bank.questions[idx].options[letter] = inp.value;
+                        }
+                        const row = inp.closest('label');
+                        const radio = row?.querySelector('.bank-edit-mc-correct');
+                        if (radio && radio.dataset.numeric === '1') {
+                            radio.value = inp.value;
+                            if (radio.checked) {
+                                const card = inp.closest('.bank-preview-card');
+                                const hidden = card?.querySelector('.bank-edit-correct-hidden');
+                                if (hidden) hidden.value = inp.value;
+                                if (bank.questions[idx]) {
+                                    bank.questions[idx].correct_answers = inp.value;
+                                }
+                            }
+                        }
+                    });
+                });
+
+                previewList.querySelectorAll('.bank-edit-mc-correct').forEach(radio => {
+                    radio.addEventListener('change', () => {
+                        const card = radio.closest('.bank-preview-card');
+                        const idx = Number(card?.dataset.qidx);
+                        const hidden = card?.querySelector('.bank-edit-correct-hidden');
+                        if (hidden) hidden.value = radio.value;
+                        if (bank.questions[idx]) {
+                            bank.questions[idx].correct_answers = radio.value;
+                        }
+                    });
+                });
+
+                previewList.querySelectorAll('.bank-edit-id-correct').forEach(inp => {
+                    inp.addEventListener('input', () => {
+                        const idx = Number(inp.dataset.qidx);
+                        if (bank.questions[idx]) {
+                            bank.questions[idx].correct_answers = inp.value;
+                        }
+                    });
+                });
             }
 
             // Update the live quiz setup summary card
@@ -777,7 +973,6 @@
                 }
 
                 const reviewEnabled = allowReviewInput?.checked ? 'Enabled' : 'Disabled';
-                const backtrackDisabled = disableBacktrackingInput?.checked ? 'Disabled' : 'Enabled';
 
                 summaryList.innerHTML = `
                     <li>• Mode: <strong>${isManual ? 'Build from Scratch' : 'Question Bank'}</strong></li>
@@ -785,7 +980,6 @@
                     <li>• Time limit: <strong>${escapeHtml(timeLimitInput.value || 0)} min</strong></li>
                     <li>• Passing score: <strong>${escapeHtml(passingScoreInput.value || 1)} / ${currentTotalPoints} pts</strong></li>
                     <li>• Answer review: <strong>${reviewEnabled}</strong></li>
-                    <li>• Backtracking: <strong>${backtrackDisabled}</strong></li>
                     <li>• Max violations: <strong>${escapeHtml(maxViolationInput.value || 1)}</strong> (auto-submits)</li>
                 `;
             }
@@ -813,7 +1007,7 @@
             [titleInput, timeLimitInput, maxViolationInput].forEach(el => {
                 el?.addEventListener('input', updateSummary);
             });
-            [allowReviewInput, disableBacktrackingInput].forEach(el => {
+            [allowReviewInput].forEach(el => {
                 el?.addEventListener('change', updateSummary);
             });
             [bankSelect, bankCountInput, shuffleQuestionsInput, shuffleAnswersInput].forEach(el => {
@@ -826,7 +1020,9 @@
                 const check = validateQuizTransmutationPoints(totalForMode);
                 if (!check.isValid) {
                     e.preventDefault();
-                    transmutationBanner?.scrollIntoView({
+                    const activeBanner = modeInput.value === 'bank' ? bankTransmutationBanner :
+                        transmutationBanner;
+                    activeBanner?.scrollIntoView({
                         behavior: 'smooth',
                         block: 'center'
                     });

@@ -25,11 +25,28 @@ class RoleMiddleware
             ]);
         }
 
-        $userRole = strtolower(trim((string) Auth::user()->role));
+      $userRole = strtolower(trim((string) Auth::user()->role));
         $allowedRoles = array_map(fn($r) => strtolower(trim($r)), $roles);
 
         if (!in_array($userRole, $allowedRoles, true)) {
             abort(403, 'Unauthorized. Your role (' . Auth::user()->role . ') cannot access this portal.');
+        }
+
+        // Force new teachers and students to change password.
+        if (in_array($userRole, ['student', 'teacher'], true) && !Auth::user()->password_changed) {
+            session(['prompt_password_change' => true]);
+
+            $allowedPaths = $userRole === 'teacher'
+                ? ['teacher/settings', 'teacher/settings/password', 'logout']
+                : ['student/profile', 'student/profile/password', 'logout'];
+
+            if (!$request->is($allowedPaths)) {
+                $target = $userRole === 'teacher' ? '/teacher/settings' : '/student/profile';
+                return redirect($target)->with(
+                    'error',
+                    'You must change your temporary password before accessing the portal.'
+                );
+            }
         }
 
         return $next($request);

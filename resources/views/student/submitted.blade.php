@@ -10,7 +10,7 @@
         $subjectTitle = $activeQuiz->subject->subject_name ?? ($activeQuiz->title ?? 'Quiz');
         $maxViolations = (int) ($activeQuiz->max_violation ?? 3);
         $violationCount = (int) ($attempt->violation_count ?? 0);
-        $isAutoSubmitted = ($attempt->status ?? '') === 'auto_submitted' || $violationCount >= $maxViolations;
+        $isAutoSubmitted = ($attempt->status ?? '') === 'auto_submitted';
 
         $totalQuestions = (int) ($activeQuiz->number_of_questions ?? ($totalQuestions ?? 0));
         $answeredCount = (int) ($answeredCount ?? 0);
@@ -48,19 +48,9 @@
         <!-- Main Alert Container -->
         <div class="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-6 text-center">
 
-            <!-- Red Alert Icon -->
-            <div
-                class="w-16 h-16 rounded-full mx-auto flex items-center justify-center text-2xl font-bold shadow-xs border-4 {{ $isAutoSubmitted ? 'bg-rose-50 border-rose-100 text-rose-500' : 'bg-emerald-50 border-emerald-100 text-emerald-600' }}">
-                @if ($isAutoSubmitted)
-                    <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round"
-                            d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                    </svg>
-                @else
-                    <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
-                @endif
+            <!-- Status Icon Badge -->
+            <div class="w-16 h-16 rounded-full mx-auto flex items-center justify-center text-2xl font-bold shadow-xs border-4 {{ $isAutoSubmitted ? 'bg-rose-50 border-rose-100 text-rose-500' : 'bg-emerald-50 border-emerald-100 text-emerald-600' }}">
+                {!! $isAutoSubmitted ? '&#9888;' : '&check;' !!}
             </div>
 
             <!-- Alert Title & Subtitle -->
@@ -70,8 +60,11 @@
                 </h1>
                 <p class="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-md mx-auto">
                     @if ($isAutoSubmitted)
-                        You reached the limit of <strong>{{ $maxViolations }} violations</strong>, so your quiz attempt was
-                        automatically submitted and locked by the proctoring engine.
+                        @if ($violationCount > $maxViolations)
+                            You exceeded the limit of <strong>{{ $maxViolations }} violations</strong>, so your quiz attempt was automatically submitted and locked.
+                        @else
+                            Your quiz attempt was automatically submitted because your time limit expired or the quiz closed.
+                        @endif
                     @else
                         Your answers have been recorded and locked. Review your attempt summary and proctoring status below.
                     @endif
@@ -154,14 +147,87 @@
                                     </span>
                                 </div>
                                 <p class="text-slate-600">
-                                    Your answer: <strong class="text-slate-900">{{ $ans->formatted_student_answer ?? ($ans->student_answer ?: '—') }}</strong>
+                                    Your answer: <strong
+                                        class="text-slate-900">{{ $ans->formatted_student_answer ?? ($ans->student_answer ?: '—') }}</strong>
                                     @if (!$ans->is_correct)
-                                        &bull; Correct answer: <strong class="text-emerald-700">{{ $ans->formatted_correct_answer ?? $ans->correct_answers }}</strong>
+                                        &bull; Correct answer: <strong
+                                            class="text-emerald-700">{{ $ans->formatted_correct_answer ?? $ans->correct_answers }}</strong>
                                     @endif
                                 </p>
                             </div>
                         @endforeach
                     </div>
+                </div>
+            @endif
+
+            <!-- Retake Appeal Card for Auto-Submitted Attempts -->
+            @if ($isAutoSubmitted)
+                <div class="text-left bg-slate-50 border border-slate-200/80 rounded-2xl p-5 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-xs font-extrabold text-slate-900 uppercase tracking-wider">Retake Appeal</h2>
+                        @if ($attempt->appeal_status === 'pending')
+                            <span
+                                class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-100 text-amber-800">Pending
+                                Review</span>
+                        @elseif ($attempt->appeal_status === 'approved')
+                            <span
+                                class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800">Approved</span>
+                        @elseif ($attempt->appeal_status === 'rejected')
+                            <span
+                                class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-100 text-rose-700">Rejected</span>
+                        @endif
+                    </div>
+
+                    @if (empty($attempt->appeal_status))
+                        <p class="text-xs text-slate-500">
+                            Did this happen due to a power outage or sudden internet disconnection? Submit an appeal to ask
+                            your teacher for a retake.
+                        </p>
+                        <form method="POST" action="{{ url('/student/attempts/' . $attempt->attempt_id . '/appeal') }}"
+                            class="space-y-2.5 text-xs">
+                            @csrf
+                            <select name="appeal_category" required
+                                class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs">
+                                <option value="">Select reason...</option>
+                                <option value="Power Outage">Power Outage</option>
+                                <option value="Internet / Wi-Fi Disconnection">Internet / Wi-Fi Disconnection</option>
+                                <option value="Device / Browser Crash">Device / Browser Crash</option>
+                                <option value="Other">Other</option>
+                            </select>
+                            <textarea name="appeal_details" rows="2" maxlength="500" required placeholder="Briefly explain what happened..."
+                                class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:border-[#11422d] focus:outline-none"></textarea>
+                            <button type="submit"
+                                class="px-4 py-2 rounded-xl bg-[#11422d] hover:bg-[#0d3423] text-white font-bold text-xs transition cursor-pointer">
+                                Submit Appeal to Teacher
+                            </button>
+                        </form>
+                    @elseif ($attempt->appeal_status === 'pending')
+                        <p class="text-xs text-slate-600"><strong>Your reason:</strong> {{ $attempt->appeal_reason }}</p>
+                        <p class="text-[11px] text-slate-400">Submitted
+                            {{ $attempt->appeal_submitted_at?->format('M d, g:i A') }} &bull; Waiting for teacher decision.
+                        </p>
+                    @elseif ($attempt->appeal_status === 'approved')
+                        <p class="text-xs text-emerald-800 font-semibold">
+                            Your teacher approved a retake until
+                            <strong>{{ $attempt->retake_until?->format('M d, Y g:i A') }}</strong>.
+                        </p>
+                        @if ($attempt->teacher_remarks)
+                            <p class="text-xs text-slate-600"><strong>Teacher note:</strong>
+                                {{ $attempt->teacher_remarks }}</p>
+                        @endif
+                        @if ($attempt->retake_until && now()->lte($attempt->retake_until))
+                            <a href="{{ url('/student/quizzes/' . $attempt->quiz_id . '/instructions') }}"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition">
+                                Start Retake &rarr;
+                            </a>
+                        @endif
+                    @elseif ($attempt->appeal_status === 'rejected')
+                        <p class="text-xs text-rose-700 font-semibold">Your retake appeal was declined.</p>
+                        @if ($attempt->teacher_remarks)
+                            <p class="text-xs text-slate-600"><strong>Teacher note:</strong>
+                                {{ $attempt->teacher_remarks }}</p>
+                        @endif
+                    @endif
                 </div>
             @endif
 
@@ -171,8 +237,7 @@
                     class="flex-1 py-3.5 bg-[#11422d] hover:bg-[#0d3423] text-white font-bold text-xs sm:text-sm rounded-xl transition shadow-xs">
                     {{ Route::has('student.profile') ? 'View Result & Profile' : 'Back to Dashboard' }}
                 </a>
-                <a href="{{ $quizzesUrl }}"
-                    class="flex-1 py-3.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-sm rounded-xl transition shadow-xs">
+                <a href="{{ $quizzesUrl }}" class="flex-1 py-3.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-sm rounded-xl transition shadow-xs">
                     Back to Quizzes
                 </a>
             </div>

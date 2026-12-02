@@ -8,6 +8,7 @@ use App\Models\Question;
 use App\Models\Quiz;
 use App\Models\ViolationLog;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,23 @@ class AttemptController extends Controller
     // Display quiz rules and instructions before starting
     public function instructions($quizId)
     {
-        $quiz = Quiz::with('subject')->where('quiz_id', $quizId)->firstOrFail();
+        $quiz = Quiz::with(['subject', 'section'])->where('quiz_id', $quizId)->firstOrFail();
+        $studentId = (int) (Auth::id() ?? 0);
+
+        if (!$this->isStudentEnrolledInQuiz($quiz, $studentId)) {
+            $sectionLabel = $quiz->section?->section_name ?? 'this section';
+            return redirect('/student/quizzes')->with(
+                'error',
+                'You are not enrolled in ' . $sectionLabel . ' for "' . $quiz->title . '". Please ask your teacher to enroll you.'
+            );
+        }
+
+        $hasRetake      = self::hasActiveApprovedRetake($quiz, $studentId);
+        $effectiveClose = self::getEffectiveClosingAt($quiz, $studentId);
+
+        if ((!$hasRetake && $quiz->status !== 'active') || ($effectiveClose && now()->gt($effectiveClose))) {
+            return redirect('/student/quizzes')->with('error', 'This quiz is already closed.');
+        }
 
         return view('student.instructions', [
             'quiz' => $quiz,
@@ -32,32 +49,36 @@ class AttemptController extends Controller
         $now       = now();
         $user      = Auth::user();
         $studentId = (int) ($user->user_id ?? $user->id ?? 0);
-        $quiz      = Quiz::where('quiz_id', $quizId)->where('status', 'active')->firstOrFail();
+        $quiz = Quiz::with(['subject', 'section'])->where('quiz_id', $quizId)->firstOrFail();
 
-        if ($quiz->open_at && $now->lt($quiz->open_at)) {
+        self::finalizeExpiredAttemptsForStudent($studentId);
+
+        $hasRetake      = self::hasActiveApprovedRetake($quiz, $studentId);
+        $effectiveClose = self::getEffectiveClosingAt($quiz, $studentId);
+
+        if (!$hasRetake && $quiz->status !== 'active') {
+            return back()->with('error', 'This quiz is currently inactive.');
+        }
+
+        if ($hasRetake && (($quiz->subject && $quiz->subject->status !== 'active') || ($quiz->section && $quiz->section->status !== 'active'))) {
+            return back()->with('error', 'This subject or section is inactive.');
+        }
+
+        if (!$hasRetake && $quiz->open_at && $now->lt($quiz->open_at)) {
             return back()->with('error', 'This quiz is not open yet.');
         }
 
-        if ($quiz->closed_at && $now->gt($quiz->closed_at)) {
+        if ($effectiveClose && $now->gt($effectiveClose)) {
             return back()->with('error', 'This quiz has already closed.');
         }
 
-        // Auto enroll student into section upon taking quiz
-        $pivotTable = Schema::hasTable('section_students') ? 'section_students' : 'section_student';
-        if (Schema::hasTable($pivotTable) && $quiz->section_id) {
-            $alreadyEnrolled = DB::table($pivotTable)
-                ->where('section_id', $quiz->section_id)
-                ->where('student_id', $studentId)
-                ->exists();
-
-            if (!$alreadyEnrolled) {
-                DB::table($pivotTable)->insert([
-                    'section_id' => $quiz->section_id,
-                    'student_id' => $studentId,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
+        // Block quiz attempt if student is not enrolled.
+        if (!$this->isStudentEnrolledInQuiz($quiz, $studentId)) {
+            $sectionLabel = $quiz->section?->section_name ?? 'this section';
+            return redirect('/student/quizzes')->with(
+                'error',
+                'You are not enrolled in ' . $sectionLabel . ' for "' . $quiz->title . '". Please contact your teacher to be enrolled.'
+            );
         }
 
         // Resume any unfinished attempt for this quiz
@@ -74,7 +95,14 @@ class AttemptController extends Controller
             ->where('student_id', $studentId)
             ->count();
 
-        if ($quiz->attempts_allowed && $usedAttempts >= $quiz->attempts_allowed) {
+        $approvedRetakes = Attempt::where('quiz_id', $quiz->quiz_id)
+            ->where('student_id', $studentId)
+            ->where('appeal_status', 'approved')
+            ->count();
+
+        $effectiveAllowed = $quiz->attempts_allowed ? ((int) $quiz->attempts_allowed + $approvedRetakes) : 0;
+
+        if ($effectiveAllowed > 0 && $usedAttempts >= $effectiveAllowed) {
             return back()->with('error', 'You have reached the maximum allowed attempts for this quiz.');
         }
 
@@ -113,6 +141,16 @@ class AttemptController extends Controller
         $startedAt = $attempt->started_at ? \Carbon\Carbon::parse($attempt->started_at) : now();
         $elapsedSec = max(0, (int) now()->diffInSeconds($startedAt));
         $remainingSec = max(0, $totalTimeSec - $elapsedSec);
+
+        $studentId      = (int) Auth::id();
+        $hasRetake      = $quiz ? self::hasActiveApprovedRetake($quiz, $studentId) : false;
+        $effectiveClose = $quiz ? self::getEffectiveClosingAt($quiz, $studentId) : null;
+
+        // Auto-submit if quiz closed or deactivated early without retake.
+        if ($quiz && ((!$hasRetake && $quiz->status !== 'active') || ($effectiveClose && now()->gt($effectiveClose)))) {
+            $this->finalizeAttempt($attempt, 'auto_submitted');
+            return redirect('/student/attempts/' . $attempt->attempt_id . '/result');
+        }
 
         // Auto-submit if time limit already expired
         if ($quiz && $quiz->time_limit_min && $remainingSec <= 0) {
@@ -161,14 +199,22 @@ class AttemptController extends Controller
             return back()->withErrors(['current_password' => 'Your current password is incorrect.']);
         }
 
+        $wasFirstTime = !$user->password_changed;
+
+        // Mark password as changed after first-time update.
         User::where('user_id', $user->user_id)->update([
-            'password_hash' => Hash::make($request->new_password),
+            'password_hash'    => Hash::make($request->new_password),
+            'password_changed' => true,
         ]);
 
         // Clear verification prompt flag after saving password
         session()->forget('prompt_password_change');
 
         ActivityLog::record($user->school_id_num, $user->role, 'PASSWORD_CHANGED', 'Changed own password');
+
+        if ($wasFirstTime) {
+            return redirect('/student/dashboard')->with('success', 'Your password has been updated. Welcome to DWCC QuizGuard!');
+        }
 
         return back()->with('success', 'Your password has been updated successfully.');
     }
@@ -223,11 +269,6 @@ class AttemptController extends Controller
             ->where('attempt_id', $attempt->attempt_id)
             ->where('question_id', $question->question_id)
             ->first();
-
-        // Block modifying prior question answers when backtracking is disabled
-        if ($existing && ($attempt->quiz->disable_backtracking ?? false)) {
-            return response()->json(['saved' => false, 'locked' => true], 403);
-        }
 
         if ($existing) {
             DB::table('student_answers')
@@ -323,6 +364,8 @@ class AttemptController extends Controller
     // Attach reviewable answers for attempts permitting student review
     public function profile()
     {
+        self::finalizeExpiredAttemptsForStudent((int) Auth::id());
+
         $attempts = Attempt::with(['quiz.subject', 'violationLogs'])
             ->where('student_id', Auth::id())
             ->where('status', '!=', 'in_progress')
@@ -523,5 +566,178 @@ class AttemptController extends Controller
             'studentName'   => trim(Auth::user()->first_name . ' ' . Auth::user()->last_name),
             'transmuted'    => \App\Services\TransmutationService::transmute((int) $attempt->score, (int) $attempt->total_points),
         ];
+    }
+
+    // Poll quiz closure status and teacher announcements.
+    public function liveStatus($attemptId)
+    {
+        $attempt = Attempt::with('quiz')
+            ->where('attempt_id', $attemptId)
+            ->where('student_id', Auth::id())
+            ->firstOrFail();
+
+        $quiz = $attempt->quiz;
+        $resultUrl = url('/student/attempts/' . $attempt->attempt_id . '/result');
+
+        if ($attempt->status !== 'in_progress') {
+            return response()->json([
+                'ended'        => true,
+                'redirect_url' => $resultUrl,
+            ]);
+        }
+        $studentId      = (int) Auth::id();
+        $hasRetake      = $quiz ? self::hasActiveApprovedRetake($quiz, $studentId) : false;
+        $effectiveClose = $quiz ? self::getEffectiveClosingAt($quiz, $studentId) : null;
+
+        $quizClosed = !$quiz
+            || (!$hasRetake && $quiz->status !== 'active')
+            || ($effectiveClose && now()->gt($effectiveClose));
+
+        $totalTimeSec = (int) (($quiz->time_limit_min ?? 30) * 60);
+        $startedAt    = $attempt->started_at ? \Carbon\Carbon::parse($attempt->started_at) : now();
+        $elapsedSec   = max(0, (int) now()->diffInSeconds($startedAt));
+        $remainingSec = max(0, $totalTimeSec - $elapsedSec);
+
+        if ($quizClosed || ($quiz && $quiz->time_limit_min && $remainingSec <= 0)) {
+            $this->finalizeAttempt($attempt, 'auto_submitted');
+
+            return response()->json([
+                'ended'        => true,
+                'redirect_url' => $resultUrl,
+            ]);
+        }
+
+        return response()->json([
+            'ended'         => false,
+            'remaining_sec' => $remainingSec,
+            'announcement'  => Cache::get('quiz_live_announcement_' . $quiz->quiz_id),
+        ]);
+    }
+
+    // Verify student is enrolled in the quiz section.
+    private function isStudentEnrolledInQuiz(Quiz $quiz, int $studentId): bool
+    {
+        if (!$quiz->section_id) {
+            return true;
+        }
+
+        $pivotTable = Schema::hasTable('section_students') ? 'section_students' : 'section_student';
+        if (!Schema::hasTable($pivotTable)) {
+            return true;
+        }
+
+        return DB::table($pivotTable)
+            ->where('section_id', $quiz->section_id)
+            ->where('student_id', $studentId)
+            ->exists();
+    }
+
+    // Compute student closing deadline including approved retake windows.
+    public static function getEffectiveClosingAt(Quiz $quiz, int $studentId): ?\Carbon\Carbon
+    {
+        $retakeUntil = Attempt::where('quiz_id', $quiz->quiz_id)
+            ->where('student_id', $studentId)
+            ->where('appeal_status', 'approved')
+            ->whereNotNull('retake_until')
+            ->max('retake_until');
+
+        $quizClose = $quiz->closed_at ? \Carbon\Carbon::parse($quiz->closed_at) : null;
+        $retakeClose = $retakeUntil ? \Carbon\Carbon::parse($retakeUntil) : null;
+
+        if ($quizClose && $retakeClose) {
+            return $retakeClose->gt($quizClose) ? $retakeClose : $quizClose;
+        }
+
+        return $retakeClose ?? $quizClose;
+    }
+
+    // Check if student holds an active approved retake.
+    public static function hasActiveApprovedRetake(Quiz $quiz, int $studentId): bool
+    {
+        return Attempt::where('quiz_id', $quiz->quiz_id)
+            ->where('student_id', $studentId)
+            ->where('appeal_status', 'approved')
+            ->where('retake_until', '>=', now())
+            ->exists();
+    }
+
+    // Finalize expired ongoing attempts when quiz closes or times out.
+    public static function finalizeExpiredAttemptsForStudent(int $studentId): void
+    {
+        if ($studentId <= 0) {
+            return;
+        }
+
+        $ongoingList = Attempt::with('quiz')
+            ->where('student_id', $studentId)
+            ->where('status', 'in_progress')
+            ->get();
+
+        if ($ongoingList->isEmpty()) {
+            return;
+        }
+
+        $controller = app(self::class);
+        $now = now();
+
+        foreach ($ongoingList as $attempt) {
+            $quiz = $attempt->quiz;
+            if (!$quiz) {
+                $controller->finalizeAttempt($attempt, 'auto_submitted');
+                continue;
+            }
+
+            $effectiveClose = self::getEffectiveClosingAt($quiz, $studentId);
+            $hasRetake      = self::hasActiveApprovedRetake($quiz, $studentId);
+            $quizClosed     = ($quiz->status !== 'active' && !$hasRetake)
+                || ($effectiveClose && $now->gt($effectiveClose));
+
+            $timeExpired = false;
+            if ($quiz->time_limit_min) {
+                $startedAt   = $attempt->started_at ? \Carbon\Carbon::parse($attempt->started_at) : $now;
+                $elapsedSec  = max(0, (int) $now->diffInSeconds($startedAt));
+                $timeExpired = $elapsedSec >= ((int) $quiz->time_limit_min * 60);
+            }
+
+            if ($quizClosed || $timeExpired) {
+                $controller->finalizeAttempt($attempt, 'auto_submitted');
+            }
+        }
+    }
+
+    // Submit retake appeal for an auto-submitted quiz attempt.
+    public function submitAppeal(Request $request, $attemptId)
+    {
+        $request->validate([
+            'appeal_category' => 'required|string|max:60',
+            'appeal_details'  => 'required|string|max:500',
+        ]);
+
+        $attempt = Attempt::with('quiz')
+            ->where('attempt_id', $attemptId)
+            ->where('student_id', Auth::id())
+            ->where('status', 'auto_submitted')
+            ->firstOrFail();
+
+        if (!empty($attempt->appeal_status)) {
+            return back()->with('error', 'An appeal has already been submitted for this attempt.');
+        }
+
+        $reason = trim($request->appeal_category) . ': ' . trim($request->appeal_details);
+
+        $attempt->update([
+            'appeal_status'       => 'pending',
+            'appeal_reason'       => $reason,
+            'appeal_submitted_at' => now(),
+        ]);
+
+        ActivityLog::record(
+            Auth::user()->school_id_num,
+            Auth::user()->role,
+            'RETAKE_APPEAL_SUBMITTED',
+            'Submitted retake appeal for quiz: ' . ($attempt->quiz->title ?? $attempt->quiz_id)
+        );
+
+        return back()->with('success', 'Your retake appeal has been sent to your teacher for review.');
     }
 }

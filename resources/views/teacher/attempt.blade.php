@@ -78,20 +78,35 @@
             <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
                 <div class="p-5 border-b border-slate-100">
                     <h2 class="text-sm font-extrabold text-slate-900">Submitted Answers</h2>
-                    <p class="text-xs text-slate-500">Detailed comparison of student answers vs answer key</p>
+                    <p class="text-xs text-slate-500">Detailed comparison of student answers vs answer key &mdash; click Mark Correct or Mark Wrong to override grading</p>
                 </div>
 
                 <div class="divide-y divide-slate-100 text-xs">
                     @forelse($answers as $idx => $ans)
                         <div class="p-5 space-y-2">
-                            <div class="flex items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
                                 <span class="font-extrabold text-[#11422d]">Question {{ $idx + 1 }} &bull;
                                     {{ $ans->points ?? 1 }} pts</span>
-                                <span
-                                    class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border {{ $ans->is_correct ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200' }}">
-                                    {{ $ans->is_correct ? 'Correct' : 'Wrong' }}
-                                </span>
+                                <div class="flex items-center gap-2">
+                                    <span
+                                        class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border {{ $ans->is_correct ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200' }}">
+                                        {{ $ans->is_correct ? 'Correct' : 'Wrong' }}
+                                    </span>
+                                    <form method="POST" action="{{ url('/teacher/attempts/' . $attempt->attempt_id . '/answers/' . $ans->answer_id . '/toggle-grade') }}" class="inline">
+                                        @csrf
+                                        @if ($ans->is_correct)
+                                            <button type="submit" class="px-2.5 py-1 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-[11px] font-bold transition cursor-pointer">
+                                                Mark Wrong
+                                            </button>
+                                        @else
+                                            <button type="submit" class="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-700 text-[11px] font-bold transition cursor-pointer">
+                                                Mark Correct
+                                            </button>
+                                        @endif
+                                    </form>
+                                </div>
                             </div>
+                            
                             <p class="text-sm font-bold text-slate-900">{{ $ans->question_text }}</p>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                                 <div class="rounded-xl bg-slate-50 border border-slate-200/70 px-3 py-2">

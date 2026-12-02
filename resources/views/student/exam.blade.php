@@ -12,7 +12,6 @@
         $subjectLabel = $activeQuiz->subject->subject_code ?? ($activeQuiz->subject->subject_name ?? 'Exam Mode');
         $maxViolations = (int) ($activeQuiz->max_violation ?? 3);
         $violationCount = (int) ($attempt->violation_count ?? 0);
-        $disableBacktracking = (bool) ($activeQuiz->disable_backtracking ?? false);
         $questionList = collect($questions ?? []);
         $totalQuestions = $questionList->count();
         $savedAnswers = collect($answers ?? [])->mapWithKeys(fn($ans) => [$ans->question_id => $ans->student_answer]);
@@ -55,14 +54,10 @@
             </div>
         </div>
 
-        <!-- Exit button triggers styled modal instead of browser popup -->
-        <button type="button" onclick="openExitModal()"
-            class="text-xs text-emerald-200 hover:text-white transition flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 border border-white/10">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-            <span>Exit Quiz</span>
-        </button>
+        <span
+            class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-200 bg-white/10 px-3 py-1.5 rounded-xl border border-white/10">
+            Proctored Session
+        </span>
     </div>
 
     <!-- Main Exam Body: 2-Column on Desktop, 1-Column on Mobile -->
@@ -102,11 +97,34 @@
                     answers are audited</span>
             </div>
 
+            <!-- Live Teacher Announcement Banner -->
+            <div id="teacherAnnouncementBanner"
+                class="hidden bg-emerald-900 text-white px-4 py-3 rounded-2xl shadow-sm flex items-start justify-between gap-3">
+                <div class="flex items-start gap-2.5 text-xs">
+                    <span
+                        class="px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-100 font-bold uppercase text-[10px] shrink-0 mt-0.5">
+                        Announcement
+                    </span>
+                    <div>
+                        <p id="teacherAnnouncementText" class="font-semibold leading-relaxed"></p>
+                        <p id="teacherAnnouncementTime" class="text-[10px] text-emerald-200 mt-0.5"></p>
+                    </div>
+                </div>
+                <button type="button" onclick="dismissTeacherAnnouncement()"
+                    class="text-emerald-200 hover:text-white font-bold text-base leading-none cursor-pointer">&times;</button>
+            </div>
+
             <div id="redemptionBanner"
                 class="hidden bg-amber-50 border border-amber-200 px-4 py-2.5 rounded-2xl text-xs font-bold text-amber-800 flex items-center justify-between">
                 <span>Reviewing Skipped Questions — please answer all remaining items to unlock Submit.</span>
                 <span id="skippedRemainingBadge" class="px-2.5 py-0.5 rounded-full bg-amber-200/70 text-amber-900">0
                     left</span>
+            </div>
+
+            <div id="skipLockBanner"
+                class="hidden bg-rose-50 border border-rose-200 px-4 py-2.5 rounded-2xl text-xs font-bold text-rose-700 flex items-center justify-between">
+                <span>Skip limit reached (2/2) — You must answer this question before moving on.</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-rose-200/70 text-rose-900">Required</span>
             </div>
 
             <!-- Render question cards dynamically by type and options -->
@@ -176,15 +194,9 @@
 
             <!-- Question Navigation Buttons -->
             <div class="flex items-center justify-between gap-4 pt-2">
-                @if (!($activeQuiz->disable_backtracking ?? false))
-                    <button type="button" id="prevQuestionBtn" onclick="prevQuestion()"
-                        class="py-3 px-6 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-bold rounded-xl transition shadow-xs flex items-center gap-2 disabled:opacity-40">
-                        <span>&larr;</span>
-                        <span>Previous</span>
-                    </button>
-                @else
-                    <div id="prevQuestionBtn" class="text-[11px] font-semibold text-slate-400">Backtracking disabled</div>
-                @endif
+                <span class="text-[11px] font-semibold text-slate-400">
+                    No backtracking &bull; Use Skip to answer later
+                </span>
 
                 <div class="flex items-center gap-2.5">
                     <button type="button" id="skipQuestionBtn" onclick="skipCurrentQuestion()"
@@ -198,7 +210,6 @@
                     </button>
                 </div>
             </div>
-
         </div>
 
         <!-- RIGHT COLUMN: Anti-Cheat Checks & Question Palette -->
@@ -236,21 +247,46 @@
 
             <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
                 <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Question Navigator</span>
+                    <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Question Progress</span>
                     <span id="answeredCountText" class="text-[11px] text-slate-400">0 / {{ $totalQuestions }}
                         Answered</span>
                 </div>
 
                 <div class="grid grid-cols-5 gap-2 text-center text-xs font-bold">
                     @foreach ($questionList as $index => $question)
-                        <button type="button" onclick="showQuestion({{ $index }})"
-                            data-palette-index="{{ $index }}" data-question-id="{{ $question->question_id }}"
-                            class="palette-btn py-2 rounded-xl transition {{ $index === 0 ? 'bg-[#11422d] text-white ring-2 ring-emerald-600 shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+                        <div data-palette-index="{{ $index }}" data-question-id="{{ $question->question_id }}"
+                            class="palette-btn py-2 rounded-xl transition cursor-default select-none {{ $index === 0 ? 'bg-[#11422d] text-white ring-2 ring-emerald-600 shadow-xs' : 'bg-slate-100 text-slate-600' }}">
                             {{ $index + 1 }}
-                        </button>
+                        </div>
                     @endforeach
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- MODAL: OFFLINE / CONNECTION LOST LOCK OVERLAY                -->
+    <!-- ============================================================ -->
+    <div id="offlineLockModal"
+        class="fixed inset-0 bg-slate-900/90 backdrop-blur-md flex items-center justify-center z-[60] p-5 hidden">
+        <div class="bg-white w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl border border-rose-200 space-y-4">
+            <div
+                class="w-14 h-14 rounded-full bg-rose-50 text-rose-600 mx-auto flex items-center justify-center text-2xl font-black">
+                &#9888;
+            </div>
+            <div>
+                <h3 class="text-base font-extrabold text-slate-900">Connection Lost</h3>
+                <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                    Your Wi-Fi or internet connection was interrupted. The exam screen is locked while offline, and your
+                    timer continues running.
+                </p>
+            </div>
+            <div
+                class="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-[11px] font-semibold text-amber-800">
+                Reconnect your Wi-Fi to resume. If your exam closes while offline, you may appeal to your teacher for a
+                retake.
+            </div>
+            <p class="text-[11px] text-slate-400 font-semibold animate-pulse">Waiting for connection...</p>
         </div>
     </div>
 
@@ -266,43 +302,17 @@
             </div>
             <div>
                 <h3 class="text-base font-extrabold text-slate-900">Full-Screen Mode Required</h3>
-                <p class="text-xs text-slate-500 mt-1">QuizGuard requires full-screen mode to monitor academic integrity.
+                <p class="text-xs text-slate-500 mt-1">QuizGuard requires full-screen mode to monitor academic
+                    integrity.
                 </p>
             </div>
             <p id="sidePanelError"
-                class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 p-3 rounded-xl"></p>
+                class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 p-3 rounded-xl">
+            </p>
             <button type="button" onclick="grantFullscreenAndStart()"
                 class="w-full py-3.5 bg-[#11422d] hover:bg-[#0d3423] text-white font-extrabold text-xs rounded-xl transition shadow-md">
                 Enter Full-Screen &amp; Begin Exam
             </button>
-        </div>
-    </div>
-
-    <!-- ============================================================ -->
-    <!--  MODAL: CUSTOM EXIT QUIZ WARNING (Replaces Chrome popup)     -->
-    <!-- ============================================================ -->
-    <div id="exitQuizModal"
-        class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-5 hidden">
-        <div class="bg-white w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl border border-slate-100 space-y-4">
-            <div
-                class="w-12 h-12 rounded-full bg-amber-50 text-amber-600 mx-auto flex items-center justify-center text-xl font-bold">
-                ⚠️
-            </div>
-            <div>
-                <h3 class="text-base font-extrabold text-slate-900">Exit Quiz Attempt?</h3>
-                <p class="text-xs text-slate-500 mt-1">Your timer will continue running in the background. Are you sure you
-                    want to leave?</p>
-            </div>
-            <div class="flex items-center gap-2 pt-2">
-                <button type="button" onclick="closeExitModal()"
-                    class="flex-1 py-3 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-xl">
-                    Stay in Quiz
-                </button>
-                <a href="{{ $quizzesUrl }}"
-                    class="flex-1 py-3 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl text-center">
-                    Exit Anyway
-                </a>
-            </div>
         </div>
     </div>
 
@@ -383,7 +393,6 @@
             const attemptId = @json($attemptId);
             const totalQuestions = {{ $totalQuestions }};
             const maxViolations = {{ $maxViolations }};
-            const disableBacktracking = {{ $disableBacktracking ? 'true' : 'false' }};
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             const answersMap = @json($savedAnswers);
             const questionCards = Array.from(document.querySelectorAll('.question-card'));
@@ -401,6 +410,35 @@
             let skippedQueue = [];
             let highestVisitedIndex = 0;
             let inRedemptionMode = false;
+
+            const MAX_SKIPS_PER_QUESTION = 2;
+            const skipStorageKey = attemptId ? `quizguard_skips_${attemptId}` : null;
+            let skipCounts = {};
+
+            if (skipStorageKey) {
+                try {
+                    skipCounts = JSON.parse(sessionStorage.getItem(skipStorageKey) || '{}') || {};
+                } catch (e) {
+                    skipCounts = {};
+                }
+            }
+
+            // Persist per-question skip counts in browser session storage
+            function saveSkipCounts() {
+                if (!skipStorageKey) return;
+                try {
+                    sessionStorage.setItem(skipStorageKey, JSON.stringify(skipCounts));
+                } catch (e) {}
+            }
+
+            function getSkipsUsed(qId) {
+                return Number(skipCounts[qId] || 0);
+            }
+
+            // Block leaving a question once its skip limit expires
+            function isQuestionSkipLocked(qId) {
+                return Boolean(qId) && !isQuestionAnswered(qId) && getSkipsUsed(qId) >= MAX_SKIPS_PER_QUESTION;
+            }
 
             function isQuestionAnswered(qId) {
                 if (!qId) return false;
@@ -424,12 +462,31 @@
             // Move current unanswered question into skipped queue loop
             function skipCurrentQuestion() {
                 const currentQId = questionIds[currentIndex];
-                if (!isQuestionAnswered(currentQId)) {
-                    skippedQueue = skippedQueue.filter(i => i !== currentIndex);
-                    skippedQueue.push(currentIndex);
-                } else {
+                if (isQuestionAnswered(currentQId)) {
                     removeFromSkippedQueue(currentIndex);
+                    advanceAfterSkipOrNext();
+                    return;
                 }
+                if (getSkipsUsed(currentQId) >= MAX_SKIPS_PER_QUESTION) {
+                    showQuestionError(true,
+                        `Skip limit reached (${MAX_SKIPS_PER_QUESTION}/${MAX_SKIPS_PER_QUESTION}). Please answer this question to continue.`
+                    );
+                    updateNavigationButtons();
+                    return;
+                }
+
+                const unansweredLeft = questionIds.filter(qId => !isQuestionAnswered(qId)).length;
+                if (inRedemptionMode && unansweredLeft <= 1) {
+                    showQuestionError(true, 'This is the last remaining question. Please answer it to submit.');
+                    updateNavigationButtons();
+                    return;
+                }
+
+                skipCounts[currentQId] = getSkipsUsed(currentQId) + 1;
+                saveSkipCounts();
+
+                skippedQueue = skippedQueue.filter(i => i !== currentIndex);
+                skippedQueue.push(currentIndex);
 
                 advanceAfterSkipOrNext();
             }
@@ -439,12 +496,18 @@
                 const currentQId = questionIds[currentIndex];
                 const answeredNow = isQuestionAnswered(currentQId);
 
-                if (answeredNow) {
-                    removeFromSkippedQueue(currentIndex);
-                } else {
-                    skippedQueue = skippedQueue.filter(i => i !== currentIndex);
-                    skippedQueue.push(currentIndex);
+                if (!answeredNow) {
+                    if (getSkipsUsed(currentQId) >= MAX_SKIPS_PER_QUESTION) {
+                        showQuestionError(true,
+                            `Skip limit reached (${MAX_SKIPS_PER_QUESTION}/${MAX_SKIPS_PER_QUESTION}). You must answer this question to continue.`
+                        );
+                    } else {
+                        showQuestionError(true, 'Please answer this question or click Skip.');
+                    }
+                    return;
                 }
+
+                removeFromSkippedQueue(currentIndex);
 
                 if (areAllQuestionsAnswered()) {
                     openSubmitModal();
@@ -454,14 +517,13 @@
                 advanceAfterSkipOrNext();
             }
 
+            // Advance forward or wrap sequentially through remaining unanswered items.
             function advanceAfterSkipOrNext() {
-                // Phase 1: walk forward through unvisited questions first
                 if (!inRedemptionMode && currentIndex < totalQuestions - 1) {
-                    showQuestion(currentIndex + 1);
+                    showQuestion(currentIndex + 1, true);
                     return;
                 }
 
-                // Phase 2: enter redemption loop for skipped/unanswered questions
                 inRedemptionMode = true;
                 skippedQueue = skippedQueue.filter(idx => !isQuestionAnswered(questionIds[idx]));
 
@@ -471,28 +533,45 @@
                     }
                 });
 
-                if (skippedQueue.length > 0) {
-                    const nextSkippedIdx = skippedQueue[0];
-                    if (nextSkippedIdx === currentIndex) {
+                // Find next unanswered question forward from currentIndex, wrapping around.
+                let nextUnansweredIdx = -1;
+                for (let offset = 1; offset <= totalQuestions; offset++) {
+                    const candidateIdx = (currentIndex + offset) % totalQuestions;
+                    if (!isQuestionAnswered(questionIds[candidateIdx])) {
+                        nextUnansweredIdx = candidateIdx;
+                        break;
+                    }
+                }
+
+                if (nextUnansweredIdx !== -1) {
+                    if (nextUnansweredIdx === currentIndex) {
                         refreshPaletteUI();
                     } else {
-                        showQuestion(nextSkippedIdx);
+                        showQuestion(nextUnansweredIdx, true);
                     }
                 } else if (areAllQuestionsAnswered()) {
                     openSubmitModal();
                 }
             }
 
+            // Sync skip button, navigation buttons, and lock banners.
             function updateNavigationButtons() {
                 const currentQId = questionIds[currentIndex];
                 const currentAnswered = isQuestionAnswered(currentQId);
                 const allAnswered = areAllQuestionsAnswered();
+                const skipsUsed = getSkipsUsed(currentQId);
+                const remainingSkips = Math.max(0, MAX_SKIPS_PER_QUESTION - skipsUsed);
+                const unansweredLeft = questionIds.filter(qId => !isQuestionAnswered(qId)).length;
+                const skipLocked = isQuestionSkipLocked(currentQId);
 
                 const skipBtn = document.getElementById('skipQuestionBtn');
                 const nextBtn = document.getElementById('nextQuestionBtn');
                 const nextLabel = document.getElementById('nextBtnLabel');
                 const banner = document.getElementById('redemptionBanner');
+                const lockBanner = document.getElementById('skipLockBanner');
                 const badge = document.getElementById('skippedRemainingBadge');
+
+                lockBanner?.classList.toggle('hidden', !skipLocked);
 
                 if (allAnswered) {
                     skipBtn?.classList.add('hidden');
@@ -503,20 +582,42 @@
                     }
                     banner?.classList.add('hidden');
                 } else {
-                    skipBtn?.classList.toggle('hidden', currentAnswered);
+                    if (skipBtn) {
+                        if (currentAnswered) {
+                            skipBtn.classList.add('hidden');
+                        } else if (inRedemptionMode && unansweredLeft <= 1) {
+                            skipBtn.classList.remove('hidden');
+                            skipBtn.disabled = true;
+                            skipBtn.className =
+                                'py-3 px-5 bg-slate-100 border border-slate-200 text-slate-400 text-xs sm:text-sm font-bold rounded-xl cursor-not-allowed';
+                            skipBtn.textContent = 'Last Question';
+                        } else if (remainingSkips <= 0) {
+                            skipBtn.classList.remove('hidden');
+                            skipBtn.disabled = true;
+                            skipBtn.className =
+                                'py-3 px-5 bg-rose-50 border border-rose-200 text-rose-400 text-xs sm:text-sm font-bold rounded-xl cursor-not-allowed';
+                            skipBtn.textContent = 'Skip (0 left)';
+                        } else {
+                            skipBtn.classList.remove('hidden');
+                            skipBtn.disabled = false;
+                            skipBtn.className =
+                                'py-3 px-5 bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-800 text-xs sm:text-sm font-bold rounded-xl transition shadow-xs cursor-pointer';
+                            skipBtn.textContent = `Skip (${remainingSkips} left)`;
+                        }
+                    }
+
                     if (nextBtn) {
                         nextBtn.className =
                             'py-3 px-6 bg-[#11422d] hover:bg-[#0d3423] text-white text-xs sm:text-sm font-bold rounded-xl transition shadow-xs flex items-center gap-2';
                     }
 
                     if (inRedemptionMode) {
-                        const unansweredLeft = questionIds.filter(qId => !isQuestionAnswered(qId)).length;
-                        banner?.classList.remove('hidden');
+                        banner?.classList.toggle('hidden', skipLocked);
                         if (badge) badge.textContent = `${unansweredLeft} left`;
-                        if (nextLabel) nextLabel.textContent = currentAnswered ? 'Next Skipped' : 'Skip for now';
+                        if (nextLabel) nextLabel.textContent = 'Next Skipped';
                     } else {
                         banner?.classList.add('hidden');
-                        if (nextLabel) nextLabel.textContent = currentAnswered ? 'Next question' : 'Skip & Next';
+                        if (nextLabel) nextLabel.textContent = 'Next question';
                     }
                 }
             }
@@ -543,9 +644,7 @@
                             }
                             if (errBox) errBox.classList.add('hidden');
                             document.getElementById('enterFullscreenModal').classList.add('hidden');
-                            setTimeout(() => {
-                                isMonitoringActive = true;
-                            }, 1200);
+                            isMonitoringActive = true;
                         }, 300);
                     }).catch(() => {
                         if (errBox) {
@@ -556,18 +655,8 @@
                     });
                 } else {
                     document.getElementById('enterFullscreenModal').classList.add('hidden');
-                    setTimeout(() => {
-                        isMonitoringActive = true;
-                    }, 1200);
+                    isMonitoringActive = true;
                 }
-            }
-
-            function openExitModal() {
-                document.getElementById('exitQuizModal').classList.remove('hidden');
-            }
-
-            function closeExitModal() {
-                document.getElementById('exitQuizModal').classList.add('hidden');
             }
 
             function showQuestionError(show, message = 'Please answer this question before moving to the next question.') {
@@ -579,9 +668,14 @@
             }
 
             // Switch visible question card and update progress indicators
-            function showQuestion(index) {
+            function showQuestion(index, bypassSkipLock = false) {
                 if (totalQuestions === 0 || index < 0 || index >= totalQuestions) return;
-                if (disableBacktracking && !inRedemptionMode && index < currentIndex) return;
+                if (!bypassSkipLock && index !== currentIndex && isQuestionSkipLocked(questionIds[currentIndex])) {
+                    showQuestionError(true,
+                        `Skip limit reached (${MAX_SKIPS_PER_QUESTION}/${MAX_SKIPS_PER_QUESTION}). You must answer this question before moving on.`
+                    );
+                    return;
+                }
 
                 showQuestionError(false);
                 currentIndex = index;
@@ -596,46 +690,122 @@
                 document.getElementById('desktopProgressText').textContent = progressLabel;
                 document.getElementById('mobileProgressText').textContent = progressLabel;
 
-                const prevBtn = document.getElementById('prevQuestionBtn');
-                if (prevBtn && prevBtn.tagName === 'BUTTON') {
-                    prevBtn.disabled = (index === 0) || (disableBacktracking && inRedemptionMode);
-                }
-
                 refreshPaletteUI();
             }
 
-            function prevQuestion() {
-                if (disableBacktracking) return;
-                if (currentIndex > 0) showQuestion(currentIndex - 1);
+            let lastSeenAnnouncementId = null;
+
+            function dismissTeacherAnnouncement() {
+                document.getElementById('teacherAnnouncementBanner')?.classList.add('hidden');
             }
 
+            let isOfflineLocked = false;
+            let offlineFailedPings = 0;
+
+            // Lock exam interface immediately when internet connection drops.
+            function lockExamOffline() {
+                if (isSubmitting || isOfflineLocked) return;
+                isOfflineLocked = true;
+                document.getElementById('offlineLockModal')?.classList.remove('hidden');
+            }
+
+            // Unlock exam interface and log connection interruption on reconnect.
+            function handleConnectionRestored() {
+                if (!isOfflineLocked) return;
+                isOfflineLocked = false;
+                offlineFailedPings = 0;
+                document.getElementById('offlineLockModal')?.classList.add('hidden');
+                pollExamLiveStatus();
+                if (!isSubmitting && isMonitoringActive) {
+                    recordViolation('Connection lost');
+                }
+            }
+
+            window.addEventListener('offline', lockExamOffline);
+            window.addEventListener('online', handleConnectionRestored);
+            if (!navigator.onLine) {
+                lockExamOffline();
+            }
+
+            // Poll teacher announcements and early quiz termination status.
+            function pollExamLiveStatus() {
+                if (!attemptId || isSubmitting) return;
+                if (!navigator.onLine) {
+                    lockExamOffline();
+                    return;
+                }
+
+                fetch(`/student/attempts/${attemptId}/live-status`, {
+                        headers: {
+                            'Accept': 'application/json'
+                        }
+                    })
+                    .then(res => {
+                        if (!res.ok) throw new Error('Network check failed');
+                        return res.json();
+                    })
+                    .then(data => {
+                        offlineFailedPings = 0;
+                        if (isOfflineLocked) {
+                            handleConnectionRestored();
+                        }
+
+                        if (data?.ended) {
+                            isSubmitting = true;
+                            isMonitoringActive = false;
+                            clearInterval(timerInterval);
+                            window.location.href = data.redirect_url || `/student/attempts/${attemptId}/result`;
+                            return;
+                        }
+
+                        if (typeof data?.remaining_sec === 'number') {
+                            remainingSeconds = Math.min(remainingSeconds, Math.max(0, data.remaining_sec));
+                        }
+
+                        const ann = data?.announcement;
+                        if (ann && ann.id && ann.id !== lastSeenAnnouncementId) {
+                            lastSeenAnnouncementId = ann.id;
+                            const textEl = document.getElementById('teacherAnnouncementText');
+                            const timeEl = document.getElementById('teacherAnnouncementTime');
+                            const banner = document.getElementById('teacherAnnouncementBanner');
+                            if (textEl) textEl.textContent = ann.message;
+                            if (timeEl) timeEl.textContent = ann.sent_at ? `Sent at ${ann.sent_at}` : '';
+                            banner?.classList.remove('hidden');
+                        }
+                    })
+                    .catch(() => {
+                        offlineFailedPings++;
+                        if (!navigator.onLine || offlineFailedPings >= 2) {
+                            lockExamOffline();
+                        }
+                    });
+            }
+
+            setInterval(pollExamLiveStatus, 4000);
+            pollExamLiveStatus();
+
+            // Update read-only question status indicators in sidebar
             function refreshPaletteUI() {
                 let answeredCount = 0;
 
-                document.querySelectorAll('.palette-btn').forEach(btn => {
-                    const idx = Number(btn.dataset.paletteIndex);
-                    const qId = btn.dataset.questionId;
+                document.querySelectorAll('.palette-btn').forEach(badge => {
+                    const idx = Number(badge.dataset.paletteIndex);
+                    const qId = badge.dataset.questionId;
                     const answered = isQuestionAnswered(qId);
                     const isSkipped = !answered && skippedQueue.includes(idx);
 
                     if (answered) answeredCount++;
 
-                    btn.disabled = false;
-                    btn.className = 'palette-btn py-2 rounded-xl transition ';
+                    badge.className = 'palette-btn py-2 rounded-xl transition cursor-default select-none ';
 
                     if (idx === currentIndex) {
-                        btn.className += 'bg-[#11422d] text-white ring-2 ring-emerald-600 shadow-xs';
+                        badge.className += 'bg-[#11422d] text-white ring-2 ring-emerald-600 shadow-xs';
                     } else if (answered) {
-                        btn.className += 'bg-emerald-100/70 text-[#11422d] hover:bg-emerald-200';
+                        badge.className += 'bg-emerald-100/70 text-[#11422d]';
                     } else if (isSkipped) {
-                        btn.className += 'bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200';
+                        badge.className += 'bg-amber-100 text-amber-800 border border-amber-300';
                     } else {
-                        btn.className += 'bg-slate-100 text-slate-600 hover:bg-slate-200';
-                    }
-
-                    if (disableBacktracking && !inRedemptionMode && idx < currentIndex) {
-                        btn.disabled = true;
-                        btn.classList.add('opacity-50', 'cursor-not-allowed');
+                        badge.className += 'bg-slate-100 text-slate-600';
                     }
                 });
 
@@ -702,7 +872,7 @@
             function startExamTimer() {
                 if (timerInterval) clearInterval(timerInterval);
 
-                    const updateDisplay = () => {
+                const updateDisplay = () => {
                     const pureSeconds = Math.max(0, Math.floor(remainingSeconds));
                     const mins = String(Math.floor(pureSeconds / 60)).padStart(2, '0');
                     const secs = String(pureSeconds % 60).padStart(2, '0');
@@ -729,7 +899,7 @@
 
             // Deduplicate rapid simultaneous violation triggers within 1.5 seconds
             function recordViolation(violationType) {
-                if (isSubmitting || !isMonitoringActive) return;
+                if (isSubmitting || !isMonitoringActive || isOfflineLocked || !navigator.onLine) return;
                 const nowMs = Date.now();
                 if (nowMs - lastViolationSentAt < 1500) return;
                 lastViolationSentAt = nowMs;
@@ -802,7 +972,21 @@
                 }
                 document.getElementById('violationModal').classList.add('hidden');
                 if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-                    document.documentElement.requestFullscreen().catch(() => {});
+                    document.documentElement.requestFullscreen()
+                        .then(() => {
+                            setTimeout(() => {
+                                if (!document.fullscreenElement && !isSubmitting) {
+                                    isMonitoringActive = false;
+                                    document.getElementById('enterFullscreenModal')?.classList.remove('hidden');
+                                }
+                            }, 250);
+                        })
+                        .catch(() => {
+                            if (!isSubmitting) {
+                                isMonitoringActive = false;
+                                document.getElementById('enterFullscreenModal')?.classList.remove('hidden');
+                            }
+                        });
                 }
             }
 
@@ -843,24 +1027,47 @@
                 if (!document.hidden) recordViolation('Window switching');
             });
 
-            document.addEventListener('fullscreenchange', () => {
-                if (!document.fullscreenElement) recordViolation('Full-screen exit');
-            });
+            function handleFullscreenExitCheck() {
+                if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                    recordViolation('Full-screen exit');
+                }
+            }
+
+            document.addEventListener('fullscreenchange', handleFullscreenExitCheck);
+            document.addEventListener('webkitfullscreenchange', handleFullscreenExitCheck);
 
             // Flag side panels or split screens opened during the exam
             window.addEventListener('resize', () => {
-                if (isMonitoringActive && !isFullScreenOccupied()) {
+                if (isMonitoringActive && (document.fullscreenElement || document.webkitFullscreenElement) && !
+                    isFullScreenOccupied()) {
                     recordViolation('Side panel / Split-screen');
                 }
             });
 
             document.getElementById('submitQuizForm')?.addEventListener('submit', () => {
                 isSubmitting = true;
+                if (skipStorageKey) {
+                    try {
+                        sessionStorage.removeItem(skipStorageKey);
+                    } catch (e) {}
+                }
             });
 
             refreshPaletteUI();
             showQuestion(0);
             startExamTimer();
+
+            // Enforce full-screen mode continuously while exam monitoring is active
+            setInterval(() => {
+                if (!isMonitoringActive || isSubmitting || isOfflineLocked) return;
+                const inFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+                const enterModalOpen = !document.getElementById('enterFullscreenModal')?.classList.contains('hidden');
+                const violationModalOpen = !document.getElementById('violationModal')?.classList.contains('hidden');
+
+                if (!inFullscreen && !enterModalOpen && !violationModalOpen) {
+                    recordViolation('Full-screen exit');
+                }
+            }, 1000);
         </script>
     @endpush
 @endsection

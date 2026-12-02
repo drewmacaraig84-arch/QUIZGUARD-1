@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Subject;
 use App\Models\Section;
+use App\Models\Attempt;
+use App\Models\Quiz;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -96,21 +98,57 @@ class SubjectController extends Controller
 
         $newStatus = $subject->status === 'active' ? 'inactive' : 'active';
 
+        if ($newStatus === 'inactive') {
+            $now = now();
+
+            // Block subject deactivation if active quizzes exist.
+            $blockingQuiz = Quiz::where('subject_id', $subject->subject_id)
+                ->where('teacher_id', Auth::id())
+                ->where(function ($q) use ($now) {
+                    $q->where(function ($open) use ($now) {
+                        $open->where('status', 'active')
+                            ->where(function ($w) use ($now) {
+                                $w->whereNull('closed_at')
+                                    ->orWhere('closed_at', '>=', $now);
+                            });
+                    })->orWhereHas('attempts', fn($att) => $att->where('status', 'in_progress'));
+                })
+                ->first();
+
+            if ($blockingQuiz) {
+                return back()->with(
+                    'error',
+                    'Cannot deactivate ' . $subject->subject_code . ' while "' . $blockingQuiz->title . '" is still active or ongoing. Please deactivate or end the quiz first.'
+                );
+            }
+        }
+
         DB::transaction(function () use ($subject, $newStatus) {
             $subject->update(['status' => $newStatus]);
 
             Section::where('subject_id', $subject->subject_id)
                 ->where('teacher_id', Auth::id())
                 ->update(['status' => $newStatus]);
+
+            // Cascade inactive status to child sections and quizzes.
+            if ($newStatus === 'inactive') {
+                Quiz::where('subject_id', $subject->subject_id)
+                    ->where('teacher_id', Auth::id())
+                    ->update(['status' => 'inactive']);
+            }
         });
 
         ActivityLog::record(
             Auth::user()->school_id_num,
             Auth::user()->role,
             'SUBJECT_' . strtoupper($newStatus),
-            'Set subject ' . $subject->subject_code . ' and its sections to ' . $newStatus
+            'Set subject ' . $subject->subject_code . ' and its sections' . ($newStatus === 'inactive' ? ' and quizzes' : '') . ' to ' . $newStatus
         );
 
-        return back()->with('success', 'Subject and all its sections are now ' . $newStatus . '.');
+        $msg = $newStatus === 'inactive'
+            ? 'Subject, its sections, and its quizzes are now inactive.'
+            : 'Subject and all its sections are now active.';
+
+        return back()->with('success', $msg);
     }
 }

@@ -161,6 +161,82 @@
                 class="hidden rounded-xl bg-emerald-50/70 border border-emerald-200 px-4 py-3 text-xs text-slate-800"></div>
         </div>
 
+        <!-- Retake Appeals Panel -->
+        @if (isset($appeals) && $appeals->isNotEmpty())
+            <div class="bg-white rounded-2xl border border-amber-200/80 shadow-xs overflow-hidden">
+                <div class="p-4 border-b border-amber-100 bg-amber-50/50 flex items-center justify-between">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">Student Retake Appeals</h3>
+                        <p class="text-xs text-slate-500">Approve a personal retake window for disconnected/power-outage
+                            students without reopening for the whole class</p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">
+                        {{ $appeals->where('appeal_status', 'pending')->count() }} Pending
+                    </span>
+                </div>
+
+                <div class="divide-y divide-slate-100 text-xs">
+                    @foreach ($appeals as $ap)
+                        <div class="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <div class="space-y-1">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <strong class="text-slate-900 text-sm">
+                                        {{ $ap->student ? trim($ap->student->first_name . ' ' . $ap->student->last_name) : 'Student #' . $ap->student_id }}
+                                    </strong>
+                                    <span class="text-slate-500 font-semibold">ID:
+                                        {{ $ap->student->school_id_num ?? 'N/A' }}</span>
+                                    <span
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase
+                                        {{ $ap->appeal_status === 'pending' ? 'bg-amber-100 text-amber-800' : ($ap->appeal_status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700') }}">
+                                        {{ $ap->appeal_status }}
+                                    </span>
+                                    <a href="{{ url('/teacher/attempts/' . $ap->attempt_id) }}"
+                                        class="text-[#11422d] font-bold hover:underline">
+                                        Inspect Attempt ({{ $ap->score }}/{{ $ap->total_points }},
+                                        {{ $ap->violation_count }} violations)
+                                    </a>
+                                </div>
+                                <p class="text-slate-700"><strong>Reason:</strong> {{ $ap->appeal_reason }}</p>
+                                <p class="text-[11px] text-slate-400">
+                                    Submitted {{ $ap->appeal_submitted_at?->format('M d, g:i A') }}
+                                    @if ($ap->appeal_status === 'approved' && $ap->retake_until)
+                                        &bull; Retake open until <strong
+                                            class="text-emerald-700">{{ $ap->retake_until->format('M d, g:i A') }}</strong>
+                                    @endif
+                                    @if ($ap->teacher_remarks)
+                                        &bull; Note: {{ $ap->teacher_remarks }}
+                                    @endif
+                                </p>
+                            </div>
+
+                            @if ($ap->appeal_status === 'pending')
+                                <form method="POST"
+                                    action="{{ url('/teacher/attempts/' . $ap->attempt_id . '/appeal/review') }}"
+                                    class="flex flex-wrap items-center gap-2 shrink-0">
+                                    @csrf
+                                    <input type="datetime-local" name="retake_until"
+                                        min="{{ now()->format('Y-m-d\TH:i') }}"
+                                        value="{{ now()->addDay()->format('Y-m-d\TH:i') }}"
+                                        class="border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
+                                    <input type="text" name="teacher_remarks" maxlength="255"
+                                        placeholder="Optional note..."
+                                        class="border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs w-40">
+                                    <button type="submit" name="decision" value="approved"
+                                        class="px-3 py-1.5 rounded-xl bg-[#11422d] hover:bg-[#0d3423] text-white font-bold text-xs cursor-pointer">
+                                        Approve Retake
+                                    </button>
+                                    <button type="submit" name="decision" value="rejected"
+                                        class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 font-bold text-xs cursor-pointer">
+                                        Reject
+                                    </button>
+                                </form>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
         <!-- Student Submissions Matrix & Summary -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div class="lg:col-span-9 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">

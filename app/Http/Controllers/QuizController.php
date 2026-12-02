@@ -8,6 +8,11 @@ use App\Models\QuestionBank;
 use App\Models\Quiz;
 use App\Models\Section;
 use App\Models\Subject;
+use App\Models\Attempt;
+use App\Models\User;
+use App\Models\ViolationLog;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +41,7 @@ class QuizController extends Controller
     public function index()
     {
         $quizzes = Quiz::with(['subject', 'section'])
+            ->withCount(['attempts as pending_appeals_count' => fn($q) => $q->where('appeal_status', 'pending')])
             ->where('teacher_id', Auth::id())
             ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
             ->orderBy('open_at', 'desc')
@@ -101,8 +107,14 @@ class QuizController extends Controller
 
         if ($request->creation_mode === 'bank') {
             $request->validate([
-                'bank_id'             => 'required|exists:question_banks,bank_id',
-                'number_of_questions' => 'required|integer|min:1',
+                'bank_id'                          => 'required|exists:question_banks,bank_id',
+                'number_of_questions'              => 'required|integer|min:1',
+                'bank_questions'                   => 'nullable|array',
+                'bank_questions.*.question_id'     => 'required_with:bank_questions|integer',
+                'bank_questions.*.points'          => 'required_with:bank_questions|integer|min:1',
+                'bank_questions.*.question_text'   => 'nullable|string',
+                'bank_questions.*.correct_answers' => 'nullable|string|max:255',
+                'bank_questions.*.options'         => 'nullable|array',
             ]);
 
             $bank = QuestionBank::where('bank_id', $request->bank_id)
@@ -126,14 +138,24 @@ class QuizController extends Controller
                     ->withInput();
             }
 
+            // Match the preview ordering by question_id instead of points descending.
+            $editedBankQuestions = collect($request->input('bank_questions', []))
+                ->keyBy('question_id');
+
             $selectedQuestions = Question::where('bank_id', $bank->bank_id)
                 ->where('status', 'active')
-                ->orderByDesc('points')
-                ->take($request->number_of_questions)
+                ->orderBy('question_id')
+                ->take((int) $request->number_of_questions)
                 ->get();
 
             $activeQuestionCount = (int) $request->number_of_questions;
-            $totalPts = (int) $selectedQuestions->sum('points');
+            $totalPts = 0;
+
+            foreach ($selectedQuestions as $sq) {
+                $edited = $editedBankQuestions->get($sq->question_id);
+                $pts = $edited ? max(1, (int) ($edited['points'] ?? $sq->points)) : (int) $sq->points;
+                $totalPts += $pts;
+            }
 
             // Enforce minimum ten items or points for SIT transmutation
             if ($activeQuestionCount < 10 && $totalPts < 10) {
@@ -154,27 +176,74 @@ class QuizController extends Controller
                     ->withInput();
             }
 
-            $quiz = Quiz::create([
-                'teacher_id'            => Auth::id(),
-                'bank_id'               => $bank->bank_id,
-                'subject_id'            => $bank->subject_id,
-                'section_id'            => $section->section_id,
-                'quiz_code'             => $this->generateQuizCode(),
-                'title'                 => trim($request->title),
-                'time_limit_min'        => $request->time_limit_min,
-                'time_per_question_sec' => $request->time_per_question_sec,
-                'max_violation'         => $request->max_violation,
-                'passing_score'         => $request->passing_score,
-                'attempts_allowed'      => $request->attempts_allowed,
-                'number_of_questions'   => $request->number_of_questions,
-                'open_at'               => $request->open_at,
-                'closed_at'             => $request->closed_at,
-                'shuffle_questions'     => $request->boolean('shuffle_questions'),
-                'shuffle_answers'       => $request->boolean('shuffle_answers'),
-                'allow_review'          => $request->boolean('allow_review') ? 1 : 0,
-                'disable_backtracking'  => $request->boolean('disable_backtracking') ? 1 : 0,
-                'status'                => 'active',
-            ]);
+            $quiz = DB::transaction(function () use ($request, $bank, $section, $selectedQuestions, $editedBankQuestions) {
+                // Save teacher edits made to pulled bank questions during setup.
+                foreach ($selectedQuestions as $sq) {
+                    $edited = $editedBankQuestions->get($sq->question_id);
+                    if (!$edited) {
+                        continue;
+                    }
+
+                    $updatePayload = [
+                        'points' => max(1, (int) ($edited['points'] ?? $sq->points)),
+                    ];
+
+                    $newText = trim((string) ($edited['question_text'] ?? ''));
+                    if ($newText !== '') {
+                        $updatePayload['question_text'] = $newText;
+                    }
+
+                    $newCorrect = trim((string) ($edited['correct_answers'] ?? ''));
+                    if ($newCorrect !== '') {
+                        $updatePayload['correct_answers'] = ($sq->question_type === 'multiple_choice' && strlen($newCorrect) === 1)
+                            ? strtoupper($newCorrect)
+                            : $newCorrect;
+                    }
+
+                    if ($sq->question_type === 'multiple_choice' && !empty($edited['options']) && is_array($edited['options'])) {
+                        $existingOpts = json_decode((string) ($sq->options ?? ''), true);
+                        $wasList = is_array($existingOpts) && array_is_list($existingOpts);
+                        $cleanOptions = [];
+
+                        foreach ($edited['options'] as $optKey => $optVal) {
+                            $val = trim((string) $optVal);
+                            if ($val !== '') {
+                                if ($wasList) {
+                                    $cleanOptions[] = $val;
+                                } else {
+                                    $cleanOptions[strtoupper((string) $optKey)] = $val;
+                                }
+                            }
+                        }
+                        if (count($cleanOptions) >= 2) {
+                            $updatePayload['options'] = json_encode($cleanOptions);
+                        }
+                    }
+
+                    $sq->update($updatePayload);
+                }
+
+                return Quiz::create([
+                    'teacher_id'            => Auth::id(),
+                    'bank_id'               => $bank->bank_id,
+                    'subject_id'            => $bank->subject_id,
+                    'section_id'            => $section->section_id,
+                    'quiz_code'             => $this->generateQuizCode(),
+                    'title'                 => trim($request->title),
+                    'time_limit_min'        => $request->time_limit_min,
+                    'time_per_question_sec' => $request->time_per_question_sec,
+                    'max_violation'         => $request->max_violation,
+                    'passing_score'         => $request->passing_score,
+                    'attempts_allowed'      => $request->attempts_allowed,
+                    'number_of_questions'   => $request->number_of_questions,
+                    'open_at'               => $request->open_at,
+                    'closed_at'             => $request->closed_at,
+                    'shuffle_questions'     => $request->boolean('shuffle_questions'),
+                    'shuffle_answers'       => $request->boolean('shuffle_answers'),
+                    'allow_review'          => $request->boolean('allow_review') ? 1 : 0,
+                    'status'                => 'active',
+                ]);
+            });
         } else {
             // Manual question builder mode
             $request->validate([
@@ -307,7 +376,6 @@ class QuizController extends Controller
                     'shuffle_questions'     => $request->boolean('shuffle_questions'),
                     'shuffle_answers'       => $request->boolean('shuffle_answers'),
                     'allow_review'          => $request->boolean('allow_review') ? 1 : 0,
-                    'disable_backtracking'  => $request->boolean('disable_backtracking') ? 1 : 0,
                     'status'                => 'active',
                 ]);
             });
@@ -482,7 +550,6 @@ class QuizController extends Controller
                     'shuffle_questions'     => $request->boolean('shuffle_questions') ? 1 : 0,
                     'shuffle_answers'       => $request->boolean('shuffle_answers') ? 1 : 0,
                     'allow_review'          => $request->boolean('allow_review') ? 1 : 0,
-                    'disable_backtracking'  => $request->boolean('disable_backtracking') ? 1 : 0,
                     'number_of_questions'   => $activeQuestionCount > 0 ? $activeQuestionCount : $quiz->number_of_questions,
                     'open_at'               => $request->open_at,
                     'closed_at'             => $request->closed_at,
@@ -524,9 +591,15 @@ class QuizController extends Controller
     // Set a teacher quiz status to active
     public function activate($id)
     {
-        $quiz = Quiz::where('quiz_id', $id)
+        $quiz = Quiz::with(['subject', 'section'])
+            ->where('quiz_id', $id)
             ->where('teacher_id', Auth::id())
             ->firstOrFail();
+
+        // Block activating quiz if subject or section inactive.
+        if (($quiz->subject && $quiz->subject->status !== 'active') || ($quiz->section && $quiz->section->status !== 'active')) {
+            return back()->with('error', 'Cannot activate quiz while its parent subject or section is inactive.');
+        }
 
         $quiz->update(['status' => 'active']);
 
@@ -540,7 +613,7 @@ class QuizController extends Controller
         return redirect('/teacher/quizzes')->with('success', 'Quiz activated.');
     }
 
-    // Display the live quiz monitoring UI preview
+    // Display the live quiz monitoring dashboard.
     public function live($id)
     {
         $quiz = Quiz::with(['subject', 'section'])
@@ -549,7 +622,280 @@ class QuizController extends Controller
             ->firstOrFail();
 
         return view('teacher.live_monitor', [
-            'quiz' => $quiz,
+            'quiz'        => $quiz,
+            'initialData' => $this->buildLiveMonitorPayload($quiz),
         ]);
+    }
+
+    // Return live quiz monitoring JSON data.
+    public function liveData($id)
+    {
+        $quiz = Quiz::with(['subject', 'section'])
+            ->where('quiz_id', $id)
+            ->where('teacher_id', Auth::id())
+            ->firstOrFail();
+
+        return response()->json($this->buildLiveMonitorPayload($quiz));
+    }
+
+    // Broadcast live announcement to active exam takers.
+    public function sendLiveAnnouncement(Request $request, $id)
+    {
+        $request->validate([
+            'message' => 'required|string|max:500',
+        ]);
+
+        $quiz = Quiz::where('quiz_id', $id)
+            ->where('teacher_id', Auth::id())
+            ->firstOrFail();
+
+        $announcement = [
+            'id'      => (string) Str::uuid(),
+            'message' => trim($request->message),
+            'sent_at' => now()->format('g:i A'),
+        ];
+
+        Cache::put('quiz_live_announcement_' . $quiz->quiz_id, $announcement, now()->addHours(6));
+
+        ActivityLog::record(
+            Auth::user()->school_id_num,
+            Auth::user()->role,
+            'QUIZ_ANNOUNCEMENT_SENT',
+            'Sent live announcement for quiz: ' . $quiz->title
+        );
+
+        return response()->json([
+            'sent'         => true,
+            'announcement' => $announcement,
+        ]);
+    }
+
+    // End active quiz early and auto-submit attempts.
+    public function endQuizEarly($id)
+    {
+        $quiz = DB::transaction(function () use ($id) {
+            $quiz = Quiz::where('quiz_id', $id)
+                ->where('teacher_id', Auth::id())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $activeAttempts = Attempt::where('quiz_id', $quiz->quiz_id)
+                ->where('status', 'in_progress')
+                ->lockForUpdate()
+                ->get();
+
+            $attemptController = app(AttemptController::class);
+            foreach ($activeAttempts as $attempt) {
+                $attemptController->finalizeAttempt($attempt, 'auto_submitted');
+            }
+
+            $quiz->update([
+                'status'    => 'inactive',
+                'closed_at' => now(),
+            ]);
+
+            return $quiz;
+        });
+
+        ActivityLog::record(
+            Auth::user()->school_id_num,
+            Auth::user()->role,
+            'QUIZ_ENDED_EARLY',
+            'Ended quiz early: ' . $quiz->title
+        );
+
+        return response()->json([
+            'ended'   => true,
+            'payload' => $this->buildLiveMonitorPayload($quiz->fresh(['subject', 'section'])),
+        ]);
+    }
+
+    // Build real-time student progress and violation payload.
+    private function buildLiveMonitorPayload(Quiz $quiz): array
+    {
+        $totalQuestions = max(1, (int) ($quiz->number_of_questions ?? 1));
+        $maxViolations  = (int) ($quiz->max_violation ?? 3);
+
+        $pivotTable = Schema::hasTable('section_students') ? 'section_students' : 'section_student';
+        $enrolledIds = collect();
+        if (Schema::hasTable($pivotTable) && $quiz->section_id) {
+            $enrolledIds = DB::table($pivotTable)
+                ->where('section_id', $quiz->section_id)
+                ->pluck('student_id');
+        }
+
+        $attempts = Attempt::where('quiz_id', $quiz->quiz_id)
+            ->orderByDesc('attempt_id')
+            ->get();
+
+        $allStudentIds = $enrolledIds
+            ->merge($attempts->pluck('student_id'))
+            ->unique()
+            ->values();
+
+        $studentsById = User::whereIn('user_id', $allStudentIds)
+            ->where('role', 'student')
+            ->get(['user_id', 'school_id_num'])
+            ->keyBy('user_id');
+
+        $attemptsByStudent = $attempts->groupBy('student_id');
+
+        // Pick active in-progress attempt first or latest attempt.
+        $selectedAttempts = collect();
+        foreach ($studentsById as $studentId => $studentUser) {
+            $studentAttempts = $attemptsByStudent->get($studentId, collect());
+            $chosen = $studentAttempts->firstWhere('status', 'in_progress')
+                ?? $studentAttempts->first();
+
+            if ($chosen) {
+                $selectedAttempts->put($studentId, $chosen);
+            }
+        }
+
+        $selectedAttemptIds = $selectedAttempts->pluck('attempt_id')->values();
+
+        $answerStats = collect();
+        if ($selectedAttemptIds->isNotEmpty()) {
+            $answerStats = DB::table('student_answers')
+                ->whereIn('attempt_id', $selectedAttemptIds)
+                ->where('student_answer', '!=', '')
+                ->selectRaw('attempt_id, COUNT(*) as answered_count, SUM(CASE WHEN is_correct = 1 THEN 1 ELSE 0 END) as correct_count')
+                ->groupBy('attempt_id')
+                ->get()
+                ->keyBy('attempt_id');
+        }
+
+        $takingCount      = 0;
+        $submittedCount   = 0;
+        $notStartedCount  = 0;
+        $flaggedCount     = 0;
+        $totalViolations  = 0;
+        $studentRows      = [];
+
+        foreach ($studentsById as $studentId => $studentUser) {
+            $attempt      = $selectedAttempts->get($studentId);
+            $schoolIdNum  = (string) $studentUser->school_id_num;
+            $idSuffix     = strlen($schoolIdNum) >= 2 ? substr($schoolIdNum, -2) : $schoolIdNum;
+
+            if (!$attempt) {
+                $notStartedCount++;
+                $studentRows[] = [
+                    'student_id_num' => $schoolIdNum,
+                    'avatar_code'    => $idSuffix,
+                    'answered'       => 0,
+                    'correct'        => null,
+                    'violations'     => 0,
+                    'status'         => 'not_started',
+                    'sub_label'      => 'Q 0 / ' . $totalQuestions,
+                    'sort_rank'      => 0,
+                ];
+                continue;
+            }
+
+            $stats      = $answerStats->get($attempt->attempt_id);
+            $answered   = (int) ($stats->answered_count ?? 0);
+            $correct    = (int) ($stats->correct_count ?? 0);
+            $violations = (int) ($attempt->violation_count ?? 0);
+
+            $totalViolations += $violations;
+            if ($violations > 0) {
+                $flaggedCount++;
+            }
+
+            if ($attempt->status === 'in_progress') {
+                $takingCount++;
+                $uiStatus = $violations > 0 ? 'flagged' : 'active';
+                $subLabel = 'Q ' . $answered . ' / ' . $totalQuestions;
+            } elseif ($attempt->status === 'auto_submitted') {
+                $submittedCount++;
+                $uiStatus = 'auto_submitted';
+                $subLabel = 'Auto-submitted • ' . ($attempt->submitted_at ? $attempt->submitted_at->format('g:i A') : '');
+            } else {
+                $submittedCount++;
+                $uiStatus = 'submitted';
+                $durationLabel = '';
+                if ($attempt->started_at && $attempt->submitted_at) {
+                    $secs = max(0, (int) $attempt->started_at->diffInSeconds($attempt->submitted_at));
+                    $durationLabel = sprintf(' • %02d:%02d', intdiv($secs, 60), $secs % 60);
+                }
+                $subLabel = 'Submitted' . $durationLabel;
+            }
+
+            $studentRows[] = [
+                'student_id_num' => $schoolIdNum,
+                'avatar_code'    => $idSuffix,
+                'answered'       => $answered,
+                'correct'        => $answered > 0 ? $correct : ($attempt->status !== 'in_progress' ? 0 : null),
+                'violations'     => $violations,
+                'status'         => $uiStatus,
+                'sub_label'      => $subLabel,
+                'sort_rank'      => $correct,
+            ];
+        }
+
+        // Order students with active or flagged attempts at top.
+        usort($studentRows, function ($a, $b) {
+            $order = ['flagged' => 0, 'active' => 1, 'auto_submitted' => 2, 'submitted' => 3, 'not_started' => 4];
+            $cmp = ($order[$a['status']] ?? 5) <=> ($order[$b['status']] ?? 5);
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+            return strcmp($a['student_id_num'], $b['student_id_num']);
+        });
+
+        // Query latest violation logs across all quiz attempts.
+        $allQuizAttemptIds = $attempts->pluck('attempt_id');
+        $violationFeed = [];
+        if ($allQuizAttemptIds->isNotEmpty()) {
+            $recentLogs = ViolationLog::with(['attempt.student'])
+                ->whereIn('attempt_id', $allQuizAttemptIds)
+                ->orderByDesc('occurred_at')
+                ->limit(25)
+                ->get();
+
+            $violationFeed = $recentLogs->map(function ($log) use ($attempts, $maxViolations) {
+                $att = $log->attempt;
+                $idNum = (string) ($att->student->school_id_num ?? 'Unknown');
+                $idSuffix = strlen($idNum) >= 2 ? substr($idNum, -2) : $idNum;
+                $isAuto = $att && $att->status === 'auto_submitted';
+                $duration = (int) ($log->duration_seconds ?? 0);
+                $durationText = $duration > 0 ? " ({$duration}s)" : '';
+
+                return [
+                    'student_id_num' => $idNum,
+                    'avatar_code'    => $idSuffix,
+                    'detail'         => $log->violation_type . $durationText . ($isAuto ? ' • Auto-submitted' : ''),
+                    'time'           => $log->occurred_at ? \Carbon\Carbon::parse($log->occurred_at)->format('g:i:s A') : '',
+                    'auto_submitted' => $isAuto,
+                ];
+            })->values()->all();
+        }
+
+        $secondsLeft = $quiz->closed_at
+            ? max(0, (int) now()->diffInSeconds(\Carbon\Carbon::parse($quiz->closed_at), false))
+            : 0;
+
+        $isLive = $quiz->status === 'active'
+            && (!$quiz->closed_at || now()->lte($quiz->closed_at));
+
+        return [
+            'is_live'         => $isLive,
+            'quiz_status'     => $quiz->status,
+            'seconds_left'    => $isLive ? $secondsLeft : 0,
+            'total_questions' => $totalQuestions,
+            'max_violation'   => $maxViolations,
+            'kpis'            => [
+                'total_students'   => count($studentRows),
+                'taking_now'       => $takingCount,
+                'submitted'        => $submittedCount,
+                'not_started'      => $notStartedCount,
+                'total_violations' => $totalViolations,
+                'flagged_students' => $flaggedCount,
+            ],
+            'students'        => $studentRows,
+            'violations_feed' => $violationFeed,
+            'announcement'    => Cache::get('quiz_live_announcement_' . $quiz->quiz_id),
+            'updated_at'      => now()->format('g:i:s A'),
+        ];
     }
 }

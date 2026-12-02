@@ -5,16 +5,15 @@
 @section('content')
     @php
         $teacher = $user ?? auth()->user();
-        $isPrompted = (bool) session('prompt_password_change');
+        $isPrompted = (bool) (session('prompt_password_change')|| ($teacher && !$teacher->password_changed));
     @endphp
 
     <div class="space-y-6">
         <!-- Display full width verification banner above settings grid -->
         @if ($isPrompted)
             <div class="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-xs text-amber-900">
-                <strong class="font-extrabold block text-sm">Welcome! Please set your personal password</strong>
-                <span>Your email is verified. Replace your temporary password with a custom password (minimum 8
-                    characters).</span>
+                <strong class="font-extrabold block text-sm">>Action required: Please set your personal password</strong>
+                <span>Your email is verified. You must replace your temporary password before accessing the rest of your teacher portal.</span>
             </div>
         @endif
 

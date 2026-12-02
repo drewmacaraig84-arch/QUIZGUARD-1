@@ -97,13 +97,25 @@ class DashboardController extends Controller
             'submissionsToday' => (clone $myAttempts)->where('status', '!=', 'in_progress')->whereDate('submitted_at', today())->count(),
             'violationsToday'  => ViolationLog::whereIn('attempt_id', $myAttemptIds)->whereDate('occurred_at', today())->count(),
 
-            // new: the "My Quizzes" table (closing soonest first) and the "Recent Violations" list
-            'quizList' => Quiz::with('subject')
-                ->where('teacher_id', Auth::id())
-                ->where('status', 'active')
-                ->orderBy('closed_at')
-                ->limit(5)
-                ->get(),
+            // Order open quizzes closing soonest first, then scheduled, then closed.
+            'quizList' => (function () {
+                $nowStr = now()->format('Y-m-d H:i:s');
+
+                return Quiz::with(['subject', 'section'])
+                    ->where('teacher_id', Auth::id())
+                    ->where('status', 'active')
+                    ->orderByRaw("CASE
+                        WHEN (open_at IS NULL OR open_at <= ?) AND (closed_at IS NULL OR closed_at >= ?) THEN 0
+                        WHEN open_at > ? THEN 1
+                        ELSE 2
+                    END ASC", [$nowStr, $nowStr, $nowStr])
+                    ->orderByRaw("CASE WHEN (closed_at IS NULL OR closed_at >= ?) THEN COALESCE(closed_at, '9999-12-31') ELSE '9999-12-31' END ASC", [$nowStr])
+                    ->orderByDesc('closed_at')
+                    ->orderByDesc('quiz_id')
+                    ->limit(5)
+                    ->get();
+            })(),
+
             'recentViolations' => ViolationLog::with('attempt.student', 'attempt.quiz')
                 ->whereIn('attempt_id', $myAttemptIds)
                 ->orderBy('occurred_at', 'desc')
@@ -119,6 +131,8 @@ class DashboardController extends Controller
         $user      = Auth::user();
         $studentId = (int) ($user->user_id ?? $user->id ?? 0);
 
+        AttemptController::finalizeExpiredAttemptsForStudent($studentId);
+
         // Retrieve enrolled section IDs for the authenticated student
         $pivotTable = Schema::hasTable('section_students') ? 'section_students' : 'section_student';
         $sectionIds = Schema::hasTable($pivotTable)
@@ -132,24 +146,34 @@ class DashboardController extends Controller
             ->orderByDesc('submitted_at')
             ->get();
 
-        // Collect quiz IDs where max allowed attempts were reached
-        $completedQuizCounts = Attempt::where('student_id', $studentId)
-            ->where('status', '!=', 'in_progress')
+        $usedQuizCounts = Attempt::where('student_id', $studentId)
             ->select('quiz_id', DB::raw('count(*) as count'))
             ->groupBy('quiz_id')
             ->pluck('count', 'quiz_id');
 
-        // Fetch active quizzes matching enrolled sections and schedule
+        $approvedRetakes = Attempt::where('student_id', $studentId)
+            ->where('appeal_status', 'approved')
+            ->get()
+            ->groupBy('quiz_id');
+
+        // Fetch active quizzes or active personal retake windows.
         $activeQuizzes = Quiz::with('subject')
-            ->where('status', 'active')
             ->whereIn('section_id', $sectionIds)
-            ->where('open_at', '<=', $now)
-            ->where('closed_at', '>=', $now)
             ->orderBy('closed_at')
             ->get()
-            ->filter(function ($quiz) use ($completedQuizCounts) {
-                $used = $completedQuizCounts->get($quiz->quiz_id, 0);
-                $allowed = (int) ($quiz->attempts_allowed ?? 1);
+            ->filter(function ($quiz) use ($now, $usedQuizCounts, $approvedRetakes) {
+                $retakeRows    = $approvedRetakes->get($quiz->quiz_id, collect());
+                $approvedCount = $retakeRows->count();
+                $activeRetake  = $retakeRows->contains(fn($r) => $r->retake_until && $r->retake_until->gte($now));
+
+                $isNormallyOpen = $quiz->status === 'active' && (!$quiz->open_at || $quiz->open_at->lte($now)) && (!$quiz->closed_at || $quiz->closed_at->gte($now));
+
+                if (!$isNormallyOpen && !$activeRetake) {
+                    return false;
+                }
+
+                $used    = $usedQuizCounts->get($quiz->quiz_id, 0);
+                $allowed = $quiz->attempts_allowed ? ((int) $quiz->attempts_allowed + $approvedCount) : 0;
                 return $allowed === 0 || $used < $allowed;
             });
 

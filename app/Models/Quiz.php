@@ -25,7 +25,6 @@ class Quiz extends Model
         'number_of_questions',
         'shuffle_answers',
         'allow_review',
-        'disable_backtracking',
         'open_at',
         'status',
         'closed_at',
@@ -35,7 +34,6 @@ class Quiz extends Model
         'shuffle_questions' => 'boolean',
         'shuffle_answers' => 'boolean',
         'allow_review'         => 'boolean',
-        'disable_backtracking' => 'boolean',
         'open_at' => 'datetime',
         'closed_at' => 'datetime',
     ];

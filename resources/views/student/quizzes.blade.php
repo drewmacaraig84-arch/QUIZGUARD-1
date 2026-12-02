@@ -113,6 +113,13 @@
                                             {{ ($quiz->attempts_allowed ?? 1) == 1 ? 'attempt' : 'attempts' }} &bull; Code:
                                             {{ $quiz->quiz_code }}
                                         </p>
+                                        @if (!empty($quiz->approved_retake_until))
+                                            <span
+                                                class="inline-block mt-1 px-2 py-0.5 rounded-full bg-emerald-100 text-[#11422d] text-[10px] font-bold">
+                                                Approved Retake &bull; Until
+                                                {{ \Carbon\Carbon::parse($quiz->approved_retake_until)->format('M j, g:i A') }}
+                                            </span>
+                                        @endif
                                     </div>
                                 </div>
                             </div>

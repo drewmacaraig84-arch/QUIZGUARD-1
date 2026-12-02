@@ -20,6 +20,7 @@ class User extends Authenticatable
         'last_name',
         'dwcc_email',
         'password_hash',
+        'password_changed',
         'department',
         'status',
         'otp_hash',
@@ -34,6 +35,7 @@ class User extends Authenticatable
 
     protected $casts = [
         'otp_expires_at' => 'datetime',
+        'password_changed' => 'boolean'
     ];
 
     // Return the custom password hash column for user authentication.

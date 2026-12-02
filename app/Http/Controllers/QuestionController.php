@@ -12,33 +12,73 @@ use Illuminate\Support\Facades\Schema;
 
 class QuestionController extends Controller
 {
-    // Retrieve subject IDs student is currently enrolled in
-    private function getEnrolledSubjectIds(int $studentId)
+    // Retrieve enrolled section and subject IDs for student
+    private function getStudentEnrollments(int $studentId)
     {
         if ($studentId <= 0) {
-            return collect();
+            return ['section_ids' => collect(), 'subject_ids' => collect()];
         }
 
         $pivotTable = Schema::hasTable('section_students') ? 'section_students' : 'section_student';
 
         if (!Schema::hasTable($pivotTable) || !Schema::hasTable('sections')) {
-            return collect();
+            return ['section_ids' => collect(), 'subject_ids' => collect()];
         }
 
-        return DB::table($pivotTable)
+        $rows = DB::table($pivotTable)
             ->join('sections', "{$pivotTable}.section_id", '=', 'sections.section_id')
             ->where("{$pivotTable}.student_id", $studentId)
-            ->pluck('sections.subject_id')
-            ->filter()
-            ->unique();
+            ->select('sections.section_id', 'sections.subject_id')
+            ->get();
+
+        return [
+            'section_ids' => $rows->pluck('section_id')->filter()->unique()->values(),
+            'subject_ids' => $rows->pluck('subject_id')->filter()->unique()->values(),
+        ];
     }
 
-    // Display reviewer question banks matching student enrolled subjects
+    // Check if student may access a reviewer bank.
+    private function isBankReviewableForStudent(int $bankId, $enrolledSectionIds): bool
+    {
+        if ($enrolledSectionIds->isEmpty()) {
+            return false;
+        }
+
+        $now = now();
+
+        $sectionQuizzes = Quiz::where('bank_id', $bankId)
+            ->whereIn('section_id', $enrolledSectionIds)
+            ->get();
+
+        // Hide unattached question banks and quizzes for other sections.
+        if ($sectionQuizzes->isEmpty()) {
+            return false;
+        }
+
+        // Block bank while any assigned section quiz remains open.
+        $hasOngoingQuiz = $sectionQuizzes->contains(function ($q) use ($now) {
+            return $q->status === 'active' && (!$q->closed_at || $q->closed_at->gt($now));
+        });
+
+        if ($hasOngoingQuiz) {
+            return false;
+        }
+
+        // Allow bank only when a closed section quiz enables review.
+        return $sectionQuizzes->contains(function ($q) use ($now) {
+            $isEnded = $q->status !== 'active' || ($q->closed_at && $q->closed_at->lte($now));
+            return $isEnded && (bool) $q->allow_review;
+        });
+    }
+
+    // Display reviewer sets permitted by closed reviewable quizzes
     public function reviewerIndex(Request $request)
     {
         $user = Auth::user();
         $studentId = (int) ($user->user_id ?? $user->id ?? 0);
-        $enrolledSubjectIds = $this->getEnrolledSubjectIds($studentId);
+        $enrollments = $this->getStudentEnrollments($studentId);
+        $enrolledSubjectIds = $enrollments['subject_ids'];
+        $enrolledSectionIds = $enrollments['section_ids'];
 
         // Fetch banks only if enrolled, otherwise empty collection
         $reviewerSets = $enrolledSubjectIds->isNotEmpty()
@@ -48,6 +88,8 @@ class QuestionController extends Controller
             ->whereIn('subject_id', $enrolledSubjectIds)
             ->orderByDesc('uploaded_at')
             ->get()
+            ->filter(fn($bank) => $this->isBankReviewableForStudent((int) $bank->bank_id, $enrolledSectionIds))
+            ->values()
             : collect();
 
         return view('student.reviewer', [
@@ -60,22 +102,21 @@ class QuestionController extends Controller
     {
         $user = Auth::user();
         $studentId = (int) ($user->user_id ?? $user->id ?? 0);
-        $enrolledSubjectIds = $this->getEnrolledSubjectIds($studentId);
+        $enrollments = $this->getStudentEnrollments($studentId);
+        $enrolledSubjectIds = $enrollments['subject_ids'];
+        $enrolledSectionIds = $enrollments['section_ids'];
 
-        $bankQuery = QuestionBank::with(['subject', 'teacher'])
+        $bank = $enrolledSubjectIds->isNotEmpty()
+            ? QuestionBank::with(['subject', 'teacher'])
             ->where('bank_id', $bankId)
-            ->where('status', 'active');
+            ->where('status', 'active')
+            ->whereIn('subject_id', $enrolledSubjectIds)
+            ->first()
+            : null;
 
-        // Check if student belongs to the bank subject
-        if ($enrolledSubjectIds->isNotEmpty()) {
-            $bankQuery->whereIn('subject_id', $enrolledSubjectIds);
-        }
-
-        $bank = $bankQuery->first();
-
-        if (!$bank) {
+        if (!$bank || !$this->isBankReviewableForStudent((int) $bank->bank_id, $enrolledSectionIds)) {
             return redirect()->route('student.reviewer')
-                ->with('error', 'You are not enrolled in the subject for this reviewer set.');
+                ->with('error', 'This reviewer set is not available for review right now.');
         }
 
         $questions = Question::where('bank_id', $bank->bank_id)

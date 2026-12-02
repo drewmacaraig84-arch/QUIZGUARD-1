@@ -26,7 +26,6 @@ return new class extends Migration
             $table->integer('number_of_questions')->nullable();
             $table->boolean('shuffle_answers')->default(false);
             $table->boolean('allow_review')->default(false);
-            $table->boolean('disable_backtracking')->default(false);
             $table->timestamp('open_at')->nullable();
             $table->string('status', 45)->default('draft');
             $table->timestamp('closed_at')->nullable();
