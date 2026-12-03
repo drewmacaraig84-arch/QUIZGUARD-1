@@ -267,36 +267,8 @@
                             @endphp
 
                             @if ($allowReview)
-                                <button type="button" onclick="openHistoryReviewModal({{ $loop->index }})"
-                                    class="w-full py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/70 px-2 rounded-xl transition">
-                                    <div class="min-w-0">
-                                        <span class="font-bold text-slate-900 text-sm block">
-                                            {{ $attempt->quiz->title ?? 'Quiz Attempt' }}
-                                        </span>
-                                        <p class="text-[11px] text-slate-400 mt-0.5">
-                                            {{ $submittedAt }} &bull;
-                                            <span class="{{ $violations === 0 ? 'text-emerald-700' : 'text-amber-700' }} font-medium">
-                                                {{ $violations }} {{ $violations === 1 ? 'violation' : 'violations' }}
-                                            </span>
-                                            &bull; <span class="text-[#11422d] font-semibold">Click to view details</span>
-                                            @if (($attempt->status ?? '') === 'auto_submitted')
-                                                &bull; <a href="{{ url('/student/attempts/' . $attempt->attempt_id . '/result') }}"
-                                                    onclick="event.stopPropagation()" class="text-amber-700 font-bold hover:underline">Appeal / Status
-                                                    &rarr;</a>
-                                            @endif
-                                        </p>
-                                    </div>
-                                    <div class="flex items-center gap-3 shrink-0">
-                                        <span class="font-black text-slate-900 text-base">{{ $attempt->score }}/{{ $attempt->total_points }}
-                                            ({{ $transmuted }}%)
-                                        </span>
-                                        <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase border {{ $passed ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60' : 'bg-rose-50 text-rose-700 border-rose-200/60' }}">
-                                            {{ $passed ? 'Passed' : 'Failed' }}
-                                        </span>
-                                    </div>
-                                </button>
-                            @else
-                                <div class="w-full py-4 flex items-center justify-between gap-4 text-left px-2 rounded-xl opacity-75">
+                                <div role="button" tabindex="0" onclick="openHistoryReviewModal({{ $loop->index }})"
+                                    class="w-full py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/70 px-2 rounded-xl transition cursor-pointer">
                                     <div class="min-w-0">
                                         <span class="font-bold text-slate-900 text-sm block">
                                             {{ $attempt->quiz->title ?? 'Quiz Attempt' }}
@@ -307,21 +279,58 @@
                                                 class="{{ $violations === 0 ? 'text-emerald-700' : 'text-amber-700' }} font-medium">
                                                 {{ $violations }} {{ $violations === 1 ? 'violation' : 'violations' }}
                                             </span>
-                                            &bull; <span class="text-slate-400 font-semibold">Review disabled by teacher</span>
+                                            &bull; <span class="text-[#11422d] font-semibold">Click to view details</span>
                                             @if (($attempt->status ?? '') === 'auto_submitted')
-                                                &bull; <a href="{{ url('/student/attempts/' . $attempt->attempt_id . '/result') }}"
+                                                &bull; <a
+                                                    href="{{ url('/student/attempts/' . $attempt->attempt_id . '/result') }}"
+                                                    onclick="event.stopPropagation()"
                                                     class="text-amber-700 font-bold hover:underline">Appeal / Status
                                                     &rarr;</a>
                                             @endif
                                         </p>
                                     </div>
-                                        <div class="flex items-center gap-3 shrink-0">
-                                            <span class="font-black text-slate-900 text-base">{{ $attempt->score }}/{{ $attempt->total_points }}
-                                                ({{ $transmuted }}%)</span>
-                                            <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase border {{ $passed ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60' : 'bg-rose-50 text-rose-700 border-rose-200/60' }}">
-                                                {{ $passed ? 'Passed' : 'Failed' }}
+                                    <div class="flex items-center gap-3 shrink-0">
+                                        <span
+                                            class="font-black text-slate-900 text-base">{{ $attempt->score }}/{{ $attempt->total_points }}
+                                            ({{ $transmuted }}%)
+                                        </span>
+                                        <span
+                                            class="px-3 py-1 rounded-full text-[11px] font-bold uppercase border {{ $passed ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60' : 'bg-rose-50 text-rose-700 border-rose-200/60' }}">
+                                            {{ $passed ? 'Passed' : 'Failed' }}
+                                        </span>
+                                    </div>
+                                </div>
+                            @else
+                                <div
+                                    class="w-full py-4 flex items-center justify-between gap-4 text-left px-2 rounded-xl opacity-75">
+                                    <div class="min-w-0">
+                                        <span class="font-bold text-slate-900 text-sm block">
+                                            {{ $attempt->quiz->title ?? 'Quiz Attempt' }}
+                                        </span>
+                                        <p class="text-[11px] text-slate-400 mt-0.5">
+                                            {{ $submittedAt }} &bull;
+                                            <span
+                                                class="{{ $violations === 0 ? 'text-emerald-700' : 'text-amber-700' }} font-medium">
+                                                {{ $violations }} {{ $violations === 1 ? 'violation' : 'violations' }}
                                             </span>
-                                        </div>
+                                            &bull; <span class="text-slate-400 font-semibold">Review disabled by
+                                                teacher</span>
+                                            @if (($attempt->status ?? '') === 'auto_submitted')
+                                                &bull; <a
+                                                    href="{{ url('/student/attempts/' . $attempt->attempt_id . '/result') }}"
+                                                    class="text-amber-700 font-bold hover:underline">Appeal / Status
+                                                    &rarr;</a>
+                                            @endif
+                                        </p>
+                                    </div>
+                                    <div class="flex items-center gap-3 shrink-0">
+                                        <span
+                                            class="font-black text-slate-900 text-base">{{ $attempt->score }}/{{ $attempt->total_points }}
+                                            ({{ $transmuted }}%)</span>
+                                        <span
+                                            class="px-3 py-1 rounded-full text-[11px] font-bold uppercase border {{ $passed ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60' : 'bg-rose-50 text-rose-700 border-rose-200/60' }}">
+                                            {{ $passed ? 'Passed' : 'Failed' }}
+                                        </span>
                                     </div>
                                 </div>
                             @endif
@@ -570,19 +579,19 @@
                             const yourAns = ans.formatted_student_answer || ans.student_answer || '—';
                             const rightAns = ans.formatted_correct_answer || ans.correct_answers || '—';
                             return `
-                                                <div class="py-3.5 space-y-1">
-                                                    <div class="flex items-start justify-between gap-2">
-                                                        <span class="font-bold text-slate-900">Q${i + 1}. ${escapeHtml(ans.question_text)}</span>
-                                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${Number(ans.is_correct) === 1 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}">
-                                                            ${Number(ans.is_correct) === 1 ? 'CORRECT' : 'WRONG'}
-                                                        </span>
+                                                    <div class="py-3.5 space-y-1">
+                                                        <div class="flex items-start justify-between gap-2">
+                                                            <span class="font-bold text-slate-900">Q${i + 1}. ${escapeHtml(ans.question_text)}</span>
+                                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${Number(ans.is_correct) === 1 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}">
+                                                                ${Number(ans.is_correct) === 1 ? 'CORRECT' : 'WRONG'}
+                                                            </span>
+                                                        </div>
+                                                        <p class="text-slate-600">
+                                                            Your answer: <strong class="text-slate-900">${ans.formatted_student_answer || ans.student_answer || '—'}</strong>
+                                                            ${Number(ans.is_correct) !== 1 ? ` &bull; Correct answer: <strong class="text-emerald-700">${ans.formatted_correct_answer || ans.correct_answers}</strong>` : ''}
+                                                        </p>
                                                     </div>
-                                                    <p class="text-slate-600">
-                                                        Your answer: <strong class="text-slate-900">${ans.formatted_student_answer || ans.student_answer || '—'}</strong>
-                                                        ${Number(ans.is_correct) !== 1 ? ` &bull; Correct answer: <strong class="text-emerald-700">${ans.formatted_correct_answer || ans.correct_answers}</strong>` : ''}
-                                                    </p>
-                                                </div>
-                                            `;
+                                                `;
                         }).join('')}
                     </div>
                 `;

@@ -23,6 +23,23 @@
     <!--     ACTIVE EXAM ROOM (RESPONSIVE: MOBILE & DESKTOP)          -->
     <!-- ============================================================ -->
 
+    @push('styles')
+        <style>
+            .exam-no-select {
+                -webkit-user-select: none;
+                -moz-user-select: none;
+                user-select: none;
+                -webkit-touch-callout: none;
+            }
+
+            @media print {
+                body {
+                    display: none !important;
+                }
+            }
+        </style>
+    @endpush
+
     <!-- Top Dedicated Exam Header (Desktop & Mobile) -->
     <div class="bg-[#11422d] text-white px-6 py-4 rounded-2xl shadow-sm flex items-center justify-between mb-6">
         <div class="flex items-center gap-3">
@@ -149,7 +166,7 @@
                     </div>
 
                     <!-- Question Text -->
-                    <h2 class="text-base sm:text-lg font-bold text-slate-900 leading-snug">
+                    <h2 class="exam-no-select sm:text-lg font-bold text-slate-900 leading-snug">
                         {{ $question->question_text }}
                     </h2>
 
@@ -158,8 +175,7 @@
                         @if (!empty($qOptions))
                             @foreach ($qOptions as $optKey => $optLabel)
                                 @php $optionValue = is_string($optKey) ? $optKey : $optLabel; @endphp
-                                <label
-                                    class="flex items-center gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition {{ $currentValue === (string) $optionValue ? 'border-[#11422d] bg-emerald-50/50' : 'border-slate-200 hover:border-slate-300 bg-slate-50/40' }}">
+                                <label class="exam-no-select flex items-center gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition {{ $currentValue === (string) $optionValue ? 'border-[#11422d] bg-emerald-50/50' : 'border-slate-200 hover:border-slate-300 bg-slate-50/40' }}">
                                     <input type="radio" name="question_{{ $qId }}" value="{{ $optionValue }}"
                                         {{ $currentValue === (string) $optionValue ? 'checked' : '' }}
                                         onchange="handleAnswerChange({{ $qId }}, this.value, this)"
@@ -168,8 +184,7 @@
                                 </label>
                             @endforeach
                         @else
-                            <label for="studentAnswer_{{ $qId }}"
-                                class="text-xs font-bold text-slate-700 block uppercase tracking-wider">
+                            <label for="studentAnswer_{{ $qId }}" class="text-xs font-bold text-slate-700 block uppercase tracking-wider">
                                 Your answer
                             </label>
                             <input type="text" id="studentAnswer_{{ $qId }}" value="{{ $currentValue }}"
@@ -411,6 +426,12 @@
             let highestVisitedIndex = 0;
             let inRedemptionMode = false;
 
+            const supportsFullscreenApi = Boolean(
+                document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen
+            );
+            const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+                (navigator.maxTouchPoints > 1 && window.screen.width <= 1024);
+
             const MAX_SKIPS_PER_QUESTION = 2;
             const skipStorageKey = attemptId ? `quizguard_skips_${attemptId}` : null;
             let skipCounts = {};
@@ -622,22 +643,35 @@
                 }
             }
 
-            // Verify true fullscreen width and block active side panels
+            // Detect side panels, split-screen, or desktop/mobile multi-window.
             function isFullScreenOccupied() {
-                return window.innerWidth >= (window.screen.width * 0.92);
+                const activeTag = document.activeElement?.tagName;
+                const isTypingInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+                const widthRatio = window.innerWidth / Math.max(1, window.screen.width);
+                const heightRatio = window.innerHeight / Math.max(1, window.screen.height);
+
+                if (widthRatio < 0.90) {
+                    return false;
+                }
+                if (!isTypingInput && heightRatio < 0.62) {
+                    return false;
+                }
+                return true;
             }
 
-            // Trigger full screen and activate proctor monitoring safely
+            // Trigger full screen when supported and activate proctor monitoring.
             function grantFullscreenAndStart() {
                 const errBox = document.getElementById('sidePanelError');
-                if (document.documentElement.requestFullscreen) {
-                    document.documentElement.requestFullscreen().then(() => {
+                const requestFs = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+
+                if (supportsFullscreenApi && requestFs) {
+                    Promise.resolve(requestFs.call(document.documentElement)).then(() => {
                         setTimeout(() => {
                             if (!isFullScreenOccupied()) {
                                 document.exitFullscreen?.().catch(() => {});
                                 if (errBox) {
                                     errBox.textContent =
-                                        'Side panel, split-screen, or overlay detected. Please close all side panels and external apps before starting.';
+                                        'Split-screen, side panel, or floating window detected. Close all overlays before starting.';
                                     errBox.classList.remove('hidden');
                                 }
                                 return;
@@ -654,6 +688,15 @@
                         }
                     });
                 } else {
+                    if (!isFullScreenOccupied()) {
+                        if (errBox) {
+                            errBox.textContent =
+                                'Split-screen or floating window detected. Use full browser height and width to begin.';
+                            errBox.classList.remove('hidden');
+                        }
+                        return;
+                    }
+                    if (errBox) errBox.classList.add('hidden');
                     document.getElementById('enterFullscreenModal').classList.add('hidden');
                     isMonitoringActive = true;
                 }
@@ -910,6 +953,7 @@
                 if (attemptId) {
                     fetch(`/student/attempts/${attemptId}/violation`, {
                             method: 'POST',
+                            keepalive: true,
                             headers: {
                                 'Content-Type': 'application/json',
                                 'X-CSRF-TOKEN': csrfToken,
@@ -971,7 +1015,7 @@
                     lastViolationId = null;
                 }
                 document.getElementById('violationModal').classList.add('hidden');
-                if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                if (supportsFullscreenApi && !document.fullscreenElement && document.documentElement.requestFullscreen) {
                     document.documentElement.requestFullscreen()
                         .then(() => {
                             setTimeout(() => {
@@ -1019,16 +1063,43 @@
                 document.getElementById('submitModal').classList.add('hidden');
             }
 
+            // Briefly black out exam screen on screenshot key detection.
+            function triggerScreenshotBlanking() {
+                document.body.classList.add('opacity-0');
+                try {
+                    navigator.clipboard?.writeText('').catch(() => {});
+                } catch (e) {}
+                setTimeout(() => {
+                    document.body.classList.remove('opacity-0');
+                }, 2200);
+            }
+
             document.addEventListener('visibilitychange', () => {
-                if (document.hidden) recordViolation('Tab switching');
+                if (document.hidden) {
+                    recordViolation(isMobileDevice ? 'App minimized / Switched' : 'Tab switching');
+                }
+            });
+
+            window.addEventListener('pagehide', () => {
+                if (isMonitoringActive && !isSubmitting) {
+                    recordViolation(isMobileDevice ? 'App minimized / Switched' : 'Window switching');
+                }
+            });
+
+            document.addEventListener('freeze', () => {
+                if (isMonitoringActive && !isSubmitting) {
+                    recordViolation('App minimized / Switched');
+                }
             });
 
             window.addEventListener('blur', () => {
-                if (!document.hidden) recordViolation('Window switching');
+                if (!document.hidden) {
+                    recordViolation(isMobileDevice ? 'Floating app / Focus lost' : 'Window switching');
+                }
             });
 
             function handleFullscreenExitCheck() {
-                if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                if (supportsFullscreenApi && !document.fullscreenElement && !document.webkitFullscreenElement) {
                     recordViolation('Full-screen exit');
                 }
             }
@@ -1036,11 +1107,40 @@
             document.addEventListener('fullscreenchange', handleFullscreenExitCheck);
             document.addEventListener('webkitfullscreenchange', handleFullscreenExitCheck);
 
-            // Flag side panels or split screens opened during the exam
+            // Detect desktop side panels and mobile split-screen windows.
             window.addEventListener('resize', () => {
-                if (isMonitoringActive && (document.fullscreenElement || document.webkitFullscreenElement) && !
-                    isFullScreenOccupied()) {
-                    recordViolation('Side panel / Split-screen');
+                if (!isMonitoringActive) return;
+                const inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+                if ((!supportsFullscreenApi || inFs) && !isFullScreenOccupied()) {
+                    recordViolation(isMobileDevice ? 'Mobile split-screen' : 'Side panel / Split-screen');
+                }
+            });
+
+            // Block copy, cut, and drag attempts on exam content.
+            ['copy', 'cut', 'dragstart'].forEach(evtName => {
+                document.addEventListener(evtName, (e) => {
+                    const tag = e.target?.tagName;
+                    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+                    e.preventDefault();
+                    recordViolation('Copy / Drag attempt');
+                });
+            });
+
+            // Intercept desktop and mobile browser screenshot shortcuts.
+            document.addEventListener('keyup', (e) => {
+                if (e.key === 'PrintScreen' || e.keyCode === 44) {
+                    triggerScreenshotBlanking();
+                    recordViolation('Screenshot / Print attempt');
+                }
+            });
+
+            document.addEventListener('keydown', (e) => {
+                const key = (e.key || '').toUpperCase();
+                if ((e.metaKey && e.shiftKey && ['S', '3', '4', '5'].includes(key)) ||
+                    ((e.ctrlKey || e.metaKey) && key === 'P')) {
+                    e.preventDefault();
+                    triggerScreenshotBlanking();
+                    recordViolation('Screenshot / Print attempt');
                 }
             });
 
@@ -1057,15 +1157,24 @@
             showQuestion(0);
             startExamTimer();
 
-            // Enforce full-screen mode continuously while exam monitoring is active
+            // Enforce fullscreen and active window focus continuously during exam.
             setInterval(() => {
                 if (!isMonitoringActive || isSubmitting || isOfflineLocked) return;
-                const inFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
                 const enterModalOpen = !document.getElementById('enterFullscreenModal')?.classList.contains('hidden');
                 const violationModalOpen = !document.getElementById('violationModal')?.classList.contains('hidden');
+                if (enterModalOpen || violationModalOpen) return;
 
-                if (!inFullscreen && !enterModalOpen && !violationModalOpen) {
+                const inFullscreen = !supportsFullscreenApi ||
+                    Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
+                if (!inFullscreen) {
                     recordViolation('Full-screen exit');
+                    return;
+                }
+
+                if (!document.hasFocus() || document.hidden) {
+                    recordViolation(isMobileDevice ? 'Floating app / Focus lost' : 'Window switching');
                 }
             }, 1000);
         </script>

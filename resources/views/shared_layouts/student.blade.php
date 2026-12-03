@@ -231,8 +231,8 @@
                 return false;
             }
 
-            // Block Ctrl+U / Cmd+U (View Source) and Ctrl+S / Cmd+S (Save Page)
-            if (ctrlOrMeta && ['U', 'S'].includes(key)) {
+            // Block Ctrl+U/S/P and Cmd+U/S/P across student pages
+            if (ctrlOrMeta && ['U', 'S', 'P'].includes(key)) {
                 event.preventDefault();
                 return false;
             }
