@@ -158,6 +158,19 @@ php artisan migrate --seed
 php artisan serve
 ```
 
+### 7. Default Admin Credentials
+
+Once the server is running (`php artisan serve`), open your browser and go to **`http://127.0.0.1:8000/login`**, then sign in with the seeded administrator account:
+
+| Field | Value |
+| :--- | :--- |
+| **Login URL** | `http://127.0.0.1:8000/login` |
+| **Email** | `johncarlo.tolentino@dwcc.edu.ph` |
+| **Password** | `password` |
+| **Role** | `admin` |
+
+> **Note:** From the **Admin Portal (`/admin/users`)**, you can create or bulk-import Teacher and Student accounts, which will receive their 6-digit OTP verification codes via your configured SMTP email.
+
 ## Useful Artisan Commands
 
 ```bash
