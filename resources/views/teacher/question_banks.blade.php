@@ -50,6 +50,16 @@
                         <input type="file" name="file" accept=".docx,.pdf,.txt,.gift" required class="text-xs w-full">
                     </div>
 
+                    <div class="rounded-lg bg-slate-50 border border-slate-200/80 px-3 py-2 space-y-1">
+                        <span class="block text-[10px] font-bold uppercase text-slate-500">Download Format Templates</span>
+                        <div class="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                            <a href="{{ url('/teacher/question-banks/template/standard') }}"
+                                class="text-[#11422d] hover:underline">Standard (.txt)</a>
+                            <a href="{{ url('/teacher/question-banks/template/gift') }}"
+                                class="text-[#11422d] hover:underline">Moodle GIFT (.gift)</a>
+                        </div>
+                    </div>
+
                     <button type="submit"
                         class="w-full px-4 py-2 bg-[#11422d] hover:bg-[#0d3423] text-white rounded-xl text-xs font-medium">
                         Import Questions

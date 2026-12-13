@@ -130,10 +130,24 @@ class TeacherResultController extends Controller
             "Marked answer #{$answerId} as {$label} on attempt #{$attempt->attempt_id} (Score: {$result['score']}/{$attempt->total_points})"
         );
 
+        if ($request->expectsJson()) {
+            $transmuted = TransmutationService::transmute($result['score'], (int) $attempt->total_points);
+
+            return response()->json([
+                'updated'      => true,
+                'is_correct'   => $result['is_correct'],
+                'score'        => $result['score'],
+                'total_points' => (int) $attempt->total_points,
+                'pct'          => $transmuted,
+                'passed'       => $transmuted >= 75,
+            ]);
+        }
+
         return back()->with(
             'success',
             "Answer marked as {$label}. Updated score: {$result['score']}/{$attempt->total_points}."
         );
+
     }
 
         public function reviewAppeal(Request $request, $attemptId)

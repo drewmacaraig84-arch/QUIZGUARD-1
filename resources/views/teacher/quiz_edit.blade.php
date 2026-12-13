@@ -75,10 +75,10 @@
 
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
                     <div>
-                        <label class="block font-semibold text-slate-700 mb-1.5">Time Limit (min)</label>
-                        <input type="number" name="time_limit_min" min="1"
+                        <label class="block font-semibold text-slate-700 mb-1.5">Time Limit (auto min)</label>
+                        <input type="number" name="time_limit_min" min="1" readonly
                             value="{{ old('time_limit_min', $quiz->time_limit_min) }}"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#11422d] focus:outline-none">
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 cursor-not-allowed focus:outline-none">
                     </div>
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1.5">Per Question (sec)</label>
@@ -114,6 +114,7 @@
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1.5">Closes At</label>
                         <input type="datetime-local" id="closed_at" name="closed_at" required min="{{ $minDateTime }}"
+                            onchange="syncEditQuizDateBounds()" oninput="syncEditQuizDateBounds()"
                             value="{{ old('closed_at', $quiz->closed_at ? \Carbon\Carbon::parse($quiz->closed_at)->format('Y-m-d\TH:i') : '') }}"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#11422d] focus:outline-none">
                     </div>
@@ -255,6 +256,7 @@
         function syncEditQuizDateBounds() {
             const openInput = document.getElementById('open_at');
             const closeInput = document.getElementById('closed_at');
+            const timeLimitInput = document.querySelector('input[name="time_limit_min"]');
             if (!openInput || !closeInput) return;
 
             const nowIso = getEditNowLocalIso();
@@ -265,6 +267,11 @@
 
             if (closeInput.value && closeInput.value <= minClose) {
                 closeInput.value = '';
+            }
+
+            if (timeLimitInput && openInput.value && closeInput.value) {
+                const diffMin = Math.round((new Date(closeInput.value) - new Date(openInput.value)) / 60000);
+                timeLimitInput.value = Math.max(1, diffMin);
             }
         }
 

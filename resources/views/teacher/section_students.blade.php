@@ -16,27 +16,14 @@
             </p>
         </div>
 
-        <!-- Enroll Student Form -->
+        <!-- Enroll Modal Trigger + Bulk Import Controls -->
         @if (!$section->is_locked)
             <div class="flex flex-wrap items-center gap-2">
-                <form method="POST" action="{{ route('teacher.sections.enroll', $section->section_id) }}"
-                    class="flex items-center gap-2">
-                    @csrf
-                    <select name="student_id" required
-                        class="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs min-w-[240px]">
-                        <option value="">Select student to enroll...</option>
-                        @foreach ($availableStudents as $student)
-                            <option value="{{ $student->user_id }}">
-                                {{ $student->school_id_num }} — {{ $student->last_name }}, {{ $student->first_name }}
-                                ({{ $student->department }})
-                            </option>
-                        @endforeach
-                    </select>
-                    <button type="submit"
-                        class="px-4 py-2 bg-[#11422d] hover:bg-[#0d3423] text-white rounded-xl text-xs font-medium">
-                        + Enroll
-                    </button>
-                </form>
+                <button type="button" onclick="openEnrollStudentsModal()"
+                    class="px-4 py-2 bg-[#11422d] hover:bg-[#0d3423] text-white rounded-xl text-xs font-semibold shadow-xs cursor-pointer">
+                    + Enroll Students
+                </button>
+
                 <button type="button" onclick="openImportRosterModal()"
                     class="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold shadow-xs cursor-pointer">
                     Import Roster
@@ -165,6 +152,85 @@
             </form>
         </div>
     </div>
+    <!-- Multi-Select Enroll Students Modal -->
+    <div id="enrollStudentsModal"
+        class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4 hidden">
+        <div class="bg-white w-full max-w-lg rounded-2xl p-6 shadow-xl border border-slate-200 flex flex-col max-h-[85vh] space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-extrabold text-slate-900">Enroll Students</h3>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Select one or more students to add to <strong>{{ $section->section_name }}</strong>.</p>
+                </div>
+                <button type="button" onclick="closeEnrollStudentsModal()"
+                    class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer">&times;</button>
+            </div>
+
+            <!-- Live Search & Select Controls -->
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                <input type="text" id="enrollModalSearch" oninput="filterEnrollCandidates()"
+                    placeholder="Search by School ID, name, or department..."
+                    class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-700 focus:bg-white focus:border-[#11422d] focus:outline-none">
+                <div class="flex items-center gap-2 shrink-0 text-[11px] font-semibold">
+                    <button type="button" onclick="toggleAllVisibleEnroll(true)"
+                        class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-[#11422d] hover:bg-emerald-100 cursor-pointer">
+                        Select All
+                    </button>
+                    <button type="button" onclick="toggleAllVisibleEnroll(false)"
+                        class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">
+                        Clear
+                    </button>
+                </div>
+            </div>
+
+            <form method="POST" action="{{ route('teacher.sections.enroll', $section->section_id) }}"
+                id="enrollStudentsForm" class="flex flex-col flex-1 min-h-0 space-y-4">
+                @csrf
+
+                <div class="flex-1 overflow-y-auto border border-slate-200/80 rounded-xl divide-y divide-slate-100 min-h-[180px] max-h-[340px]">
+                    @forelse ($availableStudents as $student)
+                        @php
+                            $haystack = strtolower($student->school_id_num . ' ' . $student->last_name . ' ' . $student->first_name . ' ' . $student->department);
+                        @endphp
+                        <label class="enroll-candidate-row flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-slate-50 cursor-pointer text-xs"
+                            data-search="{{ $haystack }}">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <input type="checkbox" name="student_ids[]" value="{{ $student->user_id }}"
+                                    onchange="updateEnrollSelectedCount()"
+                                    class="enroll-checkbox w-4 h-4 rounded text-[#11422d] focus:ring-emerald-600 border-slate-300">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-slate-900 truncate">
+                                        {{ $student->last_name }}, {{ $student->first_name }}
+                                    </p>
+                                    <p class="text-[11px] text-slate-500">ID: {{ $student->school_id_num }}</p>
+                                </div>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold shrink-0">
+                                {{ $student->department }}
+                            </span>
+                        </label>
+                    @empty
+                        <p class="p-6 text-center text-xs text-slate-400">
+                            All active students are already enrolled in this section.
+                        </p>
+                    @endforelse
+                </div>
+
+                <div class="flex items-center justify-between gap-3 pt-1">
+                    <span id="enrollSelectedCountLabel" class="text-xs font-semibold text-slate-500">0 selected</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeEnrollStudentsModal()"
+                            class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">
+                            Cancel
+                        </button>
+                        <button type="submit" id="enrollSelectedSubmitBtn" disabled
+                            class="px-4 py-2 rounded-xl bg-[#11422d] hover:bg-[#0d3423] disabled:opacity-40 text-white text-xs font-bold cursor-pointer">
+                            Enroll Selected
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <script>
         function openImportRosterModal() {
@@ -173,6 +239,44 @@
 
         function closeImportRosterModal() {
             document.getElementById('importRosterModal').classList.add('hidden');
+        }
+
+        function openEnrollStudentsModal() {
+            document.getElementById('enrollStudentsModal').classList.remove('hidden');
+            document.getElementById('enrollModalSearch')?.focus();
+        }
+
+        function closeEnrollStudentsModal() {
+            document.getElementById('enrollStudentsModal').classList.add('hidden');
+        }
+
+        // Filter available student checkboxes inside the enrollment modal.
+        function filterEnrollCandidates() {
+            const query = (document.getElementById('enrollModalSearch')?.value || '').toLowerCase().trim();
+            document.querySelectorAll('.enroll-candidate-row').forEach(row => {
+                const match = !query || (row.dataset.search || '').includes(query);
+                row.classList.toggle('hidden', !match);
+            });
+        }
+
+        // Toggle selection state for all visible filtered students.
+        function toggleAllVisibleEnroll(checked) {
+            document.querySelectorAll('.enroll-candidate-row').forEach(row => {
+                if (!row.classList.contains('hidden')) {
+                    const cb = row.querySelector('.enroll-checkbox');
+                    if (cb) cb.checked = checked;
+                }
+            });
+            updateEnrollSelectedCount();
+        }
+
+        // Update selected student counter and enroll button state.
+        function updateEnrollSelectedCount() {
+            const count = document.querySelectorAll('.enroll-checkbox:checked').length;
+            const label = document.getElementById('enrollSelectedCountLabel');
+            const submitBtn = document.getElementById('enrollSelectedSubmitBtn');
+            if (label) label.textContent = `${count} selected`;
+            if (submitBtn) submitBtn.disabled = count === 0;
         }
     </script>
 @endsection

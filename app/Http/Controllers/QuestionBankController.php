@@ -73,6 +73,59 @@ class QuestionBankController extends Controller
         ]);
     }
 
+    // Download sample question bank template for supported formats.
+    public function downloadTemplate(string $format)
+    {
+        if ($format === 'gift') {
+            $content = <<<'TXT'
+            // DWCC QuizGuard - Moodle GIFT Sample Template (Minimum 10 Questions)
+
+            ::Q1 Multiple Choice:: Which OOP principle bundles data and methods together? {
+                ~Inheritance
+                =Encapsulation
+                ~Polymorphism
+                ~Abstraction
+            }
+
+            ::Q2 True or False:: An abstract class can be instantiated directly. {FALSE}
+
+            ::Q3 Identification Multiple Answers:: What keyword defines a subclass? {
+            =extends/inherits
+            }
+            TXT;
+
+            return response($content . "\n", 200, [
+                'Content-Type'        => 'text/plain',
+                'Content-Disposition' => 'attachment; filename="QuizGuard_Moodle_GIFT_Template.gift"',
+            ]);
+        }
+
+        $content = <<<'TXT'
+            Q: Which OOP principle bundles data and methods together while restricting direct access?
+                A. Inheritance
+                B. Encapsulation
+                C. Polymorphism
+                D. Abstraction
+                ANSWER: B
+                POINTS: 2
+
+            Q: An abstract class can be instantiated directly without a concrete subclass.
+            A. True
+            B. False
+            ANSWER: B
+            POINTS: 1
+
+            Q: What special method runs when an object is created? (Separate multiple valid answers with /)
+            ANSWER: constructor/constructor method
+            POINTS: 1
+            TXT;
+
+        return response($content . "\n", 200, [
+            'Content-Type'        => 'text/plain',
+            'Content-Disposition' => 'attachment; filename="QuizGuard_Standard_Template.txt"',
+        ]);
+    }
+
     // Show all active questions inside a specific question bank.
     public function show($id)
     {

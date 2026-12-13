@@ -202,7 +202,7 @@
                             </button>
                         </form>
                     @elseif ($attempt->appeal_status === 'pending')
-                        <p class="text-xs text-slate-600"><strong>Your reason:</strong> {{ $attempt->appeal_reason }}</p>
+                        <p class="text-xs text-slate-600 break-words break-all"><strong>Your reason:</strong> {{ $attempt->appeal_reason }}</p>
                         <p class="text-[11px] text-slate-400">Submitted
                             {{ $attempt->appeal_submitted_at?->format('M d, g:i A') }} &bull; Waiting for teacher decision.
                         </p>

@@ -137,6 +137,7 @@ class UserController extends Controller
     {
         $user = User::where('user_id', $id)->firstOrFail();
         $oldDept = $user->department;
+        $oldEmail = $user->dwcc_email;
 
         // Normalize role and uppercase department before validation
         $request->merge([
@@ -182,6 +183,24 @@ class UserController extends Controller
 
         $user->update($updateData);
 
+        // Send fresh OTP if pending user email changed.
+        $otpNotice = '';
+        if ($user->status === 'pending' && strcasecmp((string) $oldEmail, (string) $request->dwcc_email) !== 0) {
+            try {
+                $user->refresh();
+                $user->sendOtp();
+                ActivityLog::record(
+                    Auth::user()->school_id_num,
+                    Auth::user()->role,
+                    'OTP_RESENT_EMAIL_UPDATED',
+                    'Resent OTP to updated email: ' . $user->dwcc_email
+                );
+                $otpNotice = ' A new verification code was sent to ' . $user->dwcc_email . '.';
+            } catch (\Exception $e) {
+                $otpNotice = ' However, the verification email could not be sent.';
+            }
+        }
+
         if ($user->role === 'teacher' && $oldDept !== $request->department) {
             ActivityLog::record(
                 Auth::user()->school_id_num,
@@ -198,7 +217,7 @@ class UserController extends Controller
             'Updated user account: ' . $user->school_id_num
         );
 
-        return redirect('/admin/users')->with('success', 'User credentials updated successfully.');
+        return redirect('/admin/users')->with('success', 'User credentials updated successfully.'. $otpNotice);
     }
 
     // Toggle a user account between active and inactive.

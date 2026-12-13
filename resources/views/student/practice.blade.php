@@ -226,7 +226,11 @@
             const status = document.getElementById(`feedback_status_${idx}`);
             feedback.classList.remove('hidden');
 
-            if (given && given === correct) {
+            const isCorrectMatch = isRadio
+                ? (given && given === correct)
+                : (given && correct.split('/').map(v => v.trim()).filter(Boolean).includes(given));
+
+            if (isCorrectMatch) {
                 feedback.className =
                     'p-4 rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-semibold space-y-1';
                 status.textContent = '🎉 Correct! Well done.';

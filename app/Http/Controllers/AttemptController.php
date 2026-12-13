@@ -135,6 +135,9 @@ class AttemptController extends Controller
         }
 
         $quiz = $attempt->quiz;
+        $studentId      = (int) Auth::id();
+        $hasRetake      = $quiz ? self::hasActiveApprovedRetake($quiz, $studentId) : false;
+        $effectiveClose = $quiz ? self::getEffectiveClosingAt($quiz, $studentId) : null;
         $totalTimeSec = (int) (($quiz->time_limit_min ?? 30) * 60);
 
         // Compute exact elapsed seconds from started_at timestamp
@@ -142,9 +145,10 @@ class AttemptController extends Controller
         $elapsedSec = max(0, (int) now()->diffInSeconds($startedAt));
         $remainingSec = max(0, $totalTimeSec - $elapsedSec);
 
-        $studentId      = (int) Auth::id();
-        $hasRetake      = $quiz ? self::hasActiveApprovedRetake($quiz, $studentId) : false;
-        $effectiveClose = $quiz ? self::getEffectiveClosingAt($quiz, $studentId) : null;
+        if ($effectiveClose) {
+            $untilCloseSec = max(0, (int) now()->diffInSeconds($effectiveClose, false));
+            $remainingSec  = min($remainingSec, $untilCloseSec);
+        }
 
         // Auto-submit if quiz closed or deactivated early without retake.
         if ($quiz && ((!$hasRetake && $quiz->status !== 'active') || ($effectiveClose && now()->gt($effectiveClose)))) {
@@ -338,7 +342,7 @@ class AttemptController extends Controller
             ->count();
 
         $reviewAnswers = collect();
-        if ($attempt->quiz && $attempt->quiz->allow_review) {
+        if (self::canReviewAttemptAnswers($attempt)) {
             $reviewAnswers = DB::table('student_answers')
                 ->join('questions', 'student_answers.question_id', '=', 'questions.question_id')
                 ->where('student_answers.attempt_id', $attempt->attempt_id)
@@ -374,7 +378,7 @@ class AttemptController extends Controller
 
         $reviewMap = [];
         $reviewableAttemptIds = $attempts
-            ->filter(fn($a) => $a->quiz && $a->quiz->allow_review)
+            ->filter(fn($a) => self::canReviewAttemptAnswers($a))
             ->pluck('attempt_id');
 
         if ($reviewableAttemptIds->isNotEmpty()) {
@@ -475,26 +479,31 @@ class AttemptController extends Controller
 
         // Expand accepted values to include matching option keys and texts
         $expandedAccepted = [];
+        $isIdentification = !is_array($options) || empty($options);
+
         foreach ($acceptedList as $item) {
-            $val = trim((string) $item);
-            if ($val === '') continue;
-            $expandedAccepted[] = $val;
+            // Split slash-separated answer alternatives for identification items.
+            $variants = $isIdentification ? explode('/', (string) $item) : [(string) $item];
 
-            if (is_array($options)) {
-                // If correct_answers holds key (e.g. "A" or "0"), also accept its text
-                if (array_key_exists($val, $options)) {
-                    $expandedAccepted[] = trim((string) $options[$val]);
-                } elseif (ctype_alpha($val) && strlen($val) === 1) {
-                    $letterIdx = ord(strtoupper($val)) - 65;
-                    if (array_key_exists($letterIdx, $options)) {
-                        $expandedAccepted[] = trim((string) $options[$letterIdx]);
+            foreach ($variants as $variant) {
+                $val = trim($variant);
+                if ($val === '') continue;
+                $expandedAccepted[] = $val;
+
+                if (is_array($options)) {
+                    if (array_key_exists($val, $options)) {
+                        $expandedAccepted[] = trim((string) $options[$val]);
+                    } elseif (ctype_alpha($val) && strlen($val) === 1) {
+                        $letterIdx = ord(strtoupper($val)) - 65;
+                        if (array_key_exists($letterIdx, $options)) {
+                            $expandedAccepted[] = trim((string) $options[$letterIdx]);
+                        }
                     }
-                }
 
-                // If correct_answers holds text, also accept its key
-                foreach ($options as $optKey => $optText) {
-                    if (strcasecmp(trim((string) $optText), $val) === 0) {
-                        $expandedAccepted[] = trim((string) $optKey);
+                    foreach ($options as $optKey => $optText) {
+                        if (strcasecmp(trim((string) $optText), $val) === 0) {
+                            $expandedAccepted[] = trim((string) $optKey);
+                        }
                     }
                 }
             }
@@ -546,7 +555,7 @@ class AttemptController extends Controller
             ->where('status', '!=', 'in_progress')
             ->firstOrFail();
 
-        abort_if(!($attempt->quiz->allow_review ?? false), 403, 'Answer review is disabled by your teacher.');
+        abort_if(!self::canReviewAttemptAnswers($attempt), 403, 'Answer review is unavailable for this attempt.');
 
         $reviewAnswers = DB::table('student_answers')
             ->join('questions', 'student_answers.question_id', '=', 'questions.question_id')
@@ -597,6 +606,11 @@ class AttemptController extends Controller
         $startedAt    = $attempt->started_at ? \Carbon\Carbon::parse($attempt->started_at) : now();
         $elapsedSec   = max(0, (int) now()->diffInSeconds($startedAt));
         $remainingSec = max(0, $totalTimeSec - $elapsedSec);
+
+        if ($effectiveClose) {
+            $untilCloseSec = max(0, (int) now()->diffInSeconds($effectiveClose, false));
+            $remainingSec  = min($remainingSec, $untilCloseSec);
+        }
 
         if ($quizClosed || ($quiz && $quiz->time_limit_min && $remainingSec <= 0)) {
             $this->finalizeAttempt($attempt, 'auto_submitted');
@@ -739,5 +753,13 @@ class AttemptController extends Controller
         );
 
         return back()->with('success', 'Your retake appeal has been sent to your teacher for review.');
+    }
+
+    // Allow answer review only for finished manual submissions.
+    public static function canReviewAttemptAnswers(Attempt $attempt): bool
+    {
+        return (bool) ($attempt->quiz->allow_review ?? false)
+            && $attempt->status === 'submitted'
+            && empty($attempt->appeal_status);
     }
 }

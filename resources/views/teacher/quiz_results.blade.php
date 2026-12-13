@@ -178,7 +178,7 @@
                 <div class="divide-y divide-slate-100 text-xs">
                     @foreach ($appeals as $ap)
                         <div class="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                            <div class="space-y-1">
+                            <div class="space-y-1 min-w-0 flex-1">
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <strong class="text-slate-900 text-sm">
                                         {{ $ap->student ? trim($ap->student->first_name . ' ' . $ap->student->last_name) : 'Student #' . $ap->student_id }}
@@ -196,7 +196,8 @@
                                         {{ $ap->violation_count }} violations)
                                     </a>
                                 </div>
-                                <p class="text-slate-700"><strong>Reason:</strong> {{ $ap->appeal_reason }}</p>
+                                <p class="text-slate-700 break-words break-all"><strong>Reason:</strong>
+                                    {{ $ap->appeal_reason }}</p>
                                 <p class="text-[11px] text-slate-400">
                                     Submitted {{ $ap->appeal_submitted_at?->format('M d, g:i A') }}
                                     @if ($ap->appeal_status === 'approved' && $ap->retake_until)
@@ -259,6 +260,15 @@
                                 class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-[#11422d] focus:outline-none">
                         </div>
 
+                        <select id="studentSortSelect" onchange="filterStudentResults()"
+                            class="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:border-[#11422d] focus:outline-none font-semibold text-slate-700">
+                            <option value="default">Sort: Recent</option>
+                            <option value="score_desc">Score: Highest to Lowest</option>
+                            <option value="score_asc">Score: Lowest to Highest</option>
+                            <option value="name_asc">Name: A to Z</option>
+                            <option value="name_desc">Name: Z to A</option>
+                        </select>
+
                         <select id="violationFilterSelect" onchange="filterStudentResults()"
                             class="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:border-[#11422d] focus:outline-none font-semibold text-slate-700">
                             <option value="all">Violations: All</option>
@@ -291,11 +301,12 @@
                                 <th class="px-4 py-3 whitespace-nowrap">Submitted</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100">
+                        <tbody id="studentResultsTbody" class="divide-y divide-slate-100">
                             @forelse($studentRows as $rowIdx => $row)
                                 <tr class="student-result-row hover:bg-slate-50/60 transition"
                                     data-search="{{ strtolower($row['student_name'] . ' ' . $row['school_id_num']) }}"
-                                    data-violations="{{ $row['violation_count'] }}">
+                                    data-violations="{{ $row['violation_count'] }}" data-score="{{ $row['score'] }}"
+                                    data-name="{{ strtolower($row['student_name']) }}" data-order="{{ $loop->index }}">
                                     <td class="px-4 py-3.5 font-bold text-slate-900 whitespace-nowrap">
                                         <a href="{{ url('/teacher/attempts/' . $row['attempt_id']) }}"
                                             class="hover:text-[#11422d]">
@@ -582,12 +593,24 @@
             });
         }
 
-        // Filter student rows by name, ID, and violations
+        // Filter and sort student rows by search, violations, score, and name.
         function filterStudentResults() {
             const query = (document.getElementById('studentResultSearch')?.value || '').toLowerCase().trim();
             const violationFilter = document.getElementById('violationFilterSelect')?.value || 'all';
+            const sortBy = document.getElementById('studentSortSelect')?.value || 'default';
+            const tbody = document.getElementById('studentResultsTbody');
+            const rows = Array.from(document.querySelectorAll('.student-result-row'));
 
-            document.querySelectorAll('.student-result-row').forEach(row => {
+            rows.sort((a, b) => {
+                if (sortBy === 'score_desc') return Number(b.dataset.score) - Number(a.dataset.score);
+                if (sortBy === 'score_asc') return Number(a.dataset.score) - Number(b.dataset.score);
+                if (sortBy === 'name_asc') return (a.dataset.name || '').localeCompare(b.dataset.name || '');
+                if (sortBy === 'name_desc') return (b.dataset.name || '').localeCompare(a.dataset.name || '');
+                return Number(a.dataset.order) - Number(b.dataset.order);
+            });
+
+            rows.forEach(row => {
+                if (tbody) tbody.appendChild(row);
                 const matchesSearch = !query || (row.dataset.search || '').includes(query);
                 const matchesViolation = violationFilter === 'all' || String(row.dataset.violations) === String(
                     violationFilter);

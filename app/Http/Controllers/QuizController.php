@@ -80,6 +80,8 @@ class QuizController extends Controller
         ]);
     }
 
+    
+
     // Validate and save a newly created teacher quiz.
     public function store(Request $request)
     {
@@ -87,7 +89,7 @@ class QuizController extends Controller
             'creation_mode'         => 'required|in:manual,bank',
             'title'                 => 'required|string|max:100',
             'section_id'            => 'required|integer',
-            'time_limit_min'        => 'required|integer|min:1',
+            'time_limit_min'        => 'nullable|integer|min:1',
             'time_per_question_sec' => 'nullable|integer|min:5',
             'max_violation'         => 'required|integer|min:1',
             'passing_score'         => 'required|integer|min:1',
@@ -104,6 +106,8 @@ class QuizController extends Controller
             ->where('teacher_id', Auth::id())
             ->where('status', 'active')
             ->firstOrFail();
+
+        $computedMinutes = max(1, (int) \Carbon\Carbon::parse($request->open_at)->diffInMinutes(\Carbon\Carbon::parse($request->closed_at)));
 
         if ($request->creation_mode === 'bank') {
             $request->validate([
@@ -176,7 +180,7 @@ class QuizController extends Controller
                     ->withInput();
             }
 
-            $quiz = DB::transaction(function () use ($request, $bank, $section, $selectedQuestions, $editedBankQuestions) {
+            $quiz = DB::transaction(function () use ($request, $bank, $section, $selectedQuestions, $editedBankQuestions, $computedMinutes) {
                 // Save teacher edits made to pulled bank questions during setup.
                 foreach ($selectedQuestions as $sq) {
                     $edited = $editedBankQuestions->get($sq->question_id);
@@ -230,7 +234,7 @@ class QuizController extends Controller
                     'section_id'            => $section->section_id,
                     'quiz_code'             => $this->generateQuizCode(),
                     'title'                 => trim($request->title),
-                    'time_limit_min'        => $request->time_limit_min,
+                    'time_limit_min'        => $computedMinutes,
                     'time_per_question_sec' => $request->time_per_question_sec,
                     'max_violation'         => $request->max_violation,
                     'passing_score'         => $request->passing_score,
@@ -336,7 +340,7 @@ class QuizController extends Controller
                     ->withInput();
             }
 
-            $quiz = DB::transaction(function () use ($request, $subject, $section, $normalizedQuestions) {
+            $quiz = DB::transaction(function () use ($request, $subject, $section, $normalizedQuestions,$computedMinutes) {
                 $bank = QuestionBank::create([
                     'teacher_id'       => Auth::id(),
                     'subject_id'       => $subject->subject_id,
@@ -365,7 +369,7 @@ class QuizController extends Controller
                     'section_id'            => $section->section_id,
                     'quiz_code'             => $this->generateQuizCode(),
                     'title'                 => trim($request->title),
-                    'time_limit_min'        => $request->time_limit_min,
+                    'time_limit_min'        => $computedMinutes,
                     'time_per_question_sec' => $request->time_per_question_sec,
                     'max_violation'         => $request->max_violation,
                     'passing_score'         => $request->passing_score,
@@ -452,7 +456,8 @@ class QuizController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($request, $quiz) {
+            $computedMinutes = max(1, (int) \Carbon\Carbon::parse($request->open_at)->diffInMinutes(\Carbon\Carbon::parse($request->closed_at)));
+            DB::transaction(function () use ($request, $quiz,$computedMinutes) {
                 // Synchronize existing, updated, and newly added quiz questions
                 if ($request->has('questions') && is_array($request->questions)) {
                     $keptIds = [];
@@ -542,7 +547,7 @@ class QuizController extends Controller
                     'title'                 => trim($request->title),
                     'subject_id'            => $request->subject_id,
                     'section_id'            => $request->section_id,
-                    'time_limit_min'        => $request->time_limit_min ?: null,
+                    'time_limit_min'        => $computedMinutes,
                     'time_per_question_sec' => $request->time_per_question_sec ?: null,
                     'passing_score'         => $request->passing_score,
                     'attempts_allowed'      => $request->attempts_allowed,
@@ -735,7 +740,7 @@ class QuizController extends Controller
 
         $studentsById = User::whereIn('user_id', $allStudentIds)
             ->where('role', 'student')
-            ->get(['user_id', 'school_id_num'])
+            ->get(['user_id', 'last_name', 'school_id_num'])
             ->keyBy('user_id');
 
         $attemptsByStudent = $attempts->groupBy('student_id');
@@ -773,21 +778,22 @@ class QuizController extends Controller
         $studentRows      = [];
 
         foreach ($studentsById as $studentId => $studentUser) {
-            $attempt      = $selectedAttempts->get($studentId);
-            $schoolIdNum  = (string) $studentUser->school_id_num;
-            $idSuffix     = strlen($schoolIdNum) >= 2 ? substr($schoolIdNum, -2) : $schoolIdNum;
+            $attempt   = $selectedAttempts->get($studentId);
+            $lastName  = trim((string) ($studentUser->last_name ?? 'Student'));
+            $avatarTag = strtoupper(substr($lastName, 0, 2));
 
             if (!$attempt) {
                 $notStartedCount++;
                 $studentRows[] = [
-                    'student_id_num' => $schoolIdNum,
-                    'avatar_code'    => $idSuffix,
-                    'answered'       => 0,
-                    'correct'        => null,
-                    'violations'     => 0,
-                    'status'         => 'not_started',
-                    'sub_label'      => 'Q 0 / ' . $totalQuestions,
-                    'sort_rank'      => 0,
+                    'student_name' => $lastName,
+                    'avatar_code'  => $avatarTag,
+                    'answered'     => 0,
+                    'correct'      => null,
+                    'score'        => null,
+                    'total_points' => null,
+                    'violations'   => 0,
+                    'status'       => 'not_started',
+                    'sub_label'    => 'Q 0 / ' . $totalQuestions,
                 ];
                 continue;
             }
@@ -796,13 +802,14 @@ class QuizController extends Controller
             $answered   = (int) ($stats->answered_count ?? 0);
             $correct    = (int) ($stats->correct_count ?? 0);
             $violations = (int) ($attempt->violation_count ?? 0);
+            $isFinished = $attempt->status !== 'in_progress';
 
             $totalViolations += $violations;
             if ($violations > 0) {
                 $flaggedCount++;
             }
 
-            if ($attempt->status === 'in_progress') {
+            if (!$isFinished) {
                 $takingCount++;
                 $uiStatus = $violations > 0 ? 'flagged' : 'active';
                 $subLabel = 'Q ' . $answered . ' / ' . $totalQuestions;
@@ -821,15 +828,17 @@ class QuizController extends Controller
                 $subLabel = 'Submitted' . $durationLabel;
             }
 
+            // Reveal correct answers count and score only after attempt submission.
             $studentRows[] = [
-                'student_id_num' => $schoolIdNum,
-                'avatar_code'    => $idSuffix,
-                'answered'       => $answered,
-                'correct'        => $answered > 0 ? $correct : ($attempt->status !== 'in_progress' ? 0 : null),
-                'violations'     => $violations,
-                'status'         => $uiStatus,
-                'sub_label'      => $subLabel,
-                'sort_rank'      => $correct,
+                'student_name' => $lastName,
+                'avatar_code'  => $avatarTag,
+                'answered'     => $answered,
+                'correct'      => $isFinished ? $correct : null,
+                'score'        => $isFinished ? (int) $attempt->score : null,
+                'total_points' => $isFinished ? (int) $attempt->total_points : null,
+                'violations'   => $violations,
+                'status'       => $uiStatus,
+                'sub_label'    => $subLabel,
             ];
         }
 
@@ -837,10 +846,7 @@ class QuizController extends Controller
         usort($studentRows, function ($a, $b) {
             $order = ['flagged' => 0, 'active' => 1, 'auto_submitted' => 2, 'submitted' => 3, 'not_started' => 4];
             $cmp = ($order[$a['status']] ?? 5) <=> ($order[$b['status']] ?? 5);
-            if ($cmp !== 0) {
-                return $cmp;
-            }
-            return strcmp($a['student_id_num'], $b['student_id_num']);
+            return $cmp !== 0 ? $cmp : strcasecmp($a['student_name'], $b['student_name']);
         });
 
         // Query latest violation logs across all quiz attempts.
@@ -853,17 +859,17 @@ class QuizController extends Controller
                 ->limit(25)
                 ->get();
 
-            $violationFeed = $recentLogs->map(function ($log) use ($attempts, $maxViolations) {
-                $att = $log->attempt;
-                $idNum = (string) ($att->student->school_id_num ?? 'Unknown');
-                $idSuffix = strlen($idNum) >= 2 ? substr($idNum, -2) : $idNum;
-                $isAuto = $att && $att->status === 'auto_submitted';
-                $duration = (int) ($log->duration_seconds ?? 0);
+            $violationFeed = $recentLogs->map(function ($log) {
+                $att          = $log->attempt;
+                $lastName     = trim((string) ($att->student->last_name ?? 'Student'));
+                $avatarTag    = strtoupper(substr($lastName, 0, 2));
+                $isAuto       = $att && $att->status === 'auto_submitted';
+                $duration     = (int) ($log->duration_seconds ?? 0);
                 $durationText = $duration > 0 ? " ({$duration}s)" : '';
 
                 return [
-                    'student_id_num' => $idNum,
-                    'avatar_code'    => $idSuffix,
+                    'student_name'   => $lastName,
+                    'avatar_code'    => $avatarTag,
                     'detail'         => $log->violation_type . $durationText . ($isAuto ? ' • Auto-submitted' : ''),
                     'time'           => $log->occurred_at ? \Carbon\Carbon::parse($log->occurred_at)->format('g:i:s A') : '',
                     'auto_submitted' => $isAuto,

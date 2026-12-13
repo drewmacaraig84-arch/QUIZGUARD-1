@@ -235,7 +235,7 @@ class SectionController extends Controller
         ]);
     }
 
-    // Enroll an active student into this class section.
+    // Enroll one or more active students into this section.
     public function enrollStudent(Request $request, $id)
     {
         $section = Section::where('section_id', $id)
@@ -247,27 +247,52 @@ class SectionController extends Controller
         }
 
         $request->validate([
-            'student_id' => 'required|integer',
+            'student_ids'   => 'required_without:student_id|array|min:1',
+            'student_ids.*' => 'integer',
+            'student_id'    => 'nullable|integer',
+        ], [
+            'student_ids.required_without' => 'Please select at least one student to enroll.',
         ]);
 
-        $student = User::where('user_id', $request->student_id)
+        $ids = collect($request->input('student_ids', []))
+            ->when($request->filled('student_id'), fn($c) => $c->push($request->student_id))
+            ->map(fn($v) => (int) $v)
+            ->filter()
+            ->unique()
+            ->values();
+
+        $students = User::whereIn('user_id', $ids)
             ->where('role', 'student')
             ->where('status', 'active')
-            ->firstOrFail();
+            ->get();
 
-        SectionStudent::firstOrCreate([
-            'section_id' => $section->section_id,
-            'student_id' => $student->user_id,
-        ]);
+        if ($students->isEmpty()) {
+            return back()->withErrors(['student_ids' => 'No valid active students selected.']);
+        }
+
+        $addedCount = 0;
+
+        DB::transaction(function () use ($section, $students, &$addedCount) {
+            foreach ($students as $student) {
+                $record = SectionStudent::firstOrCreate([
+                    'section_id' => $section->section_id,
+                    'student_id' => $student->user_id,
+                ]);
+
+                if ($record->wasRecentlyCreated) {
+                    $addedCount++;
+                }
+            }
+        });
 
         ActivityLog::record(
             Auth::user()->school_id_num,
             Auth::user()->role,
             'STUDENT_ENROLLED',
-            'Enrolled student ' . $student->school_id_num . ' in section ' . $section->section_name
+            "Enrolled {$addedCount} student(s) in section {$section->section_name}"
         );
 
-        return back()->with('success', $student->first_name . ' ' . $student->last_name . ' added to section.');
+        return back()->with('success', $addedCount . ' ' . \Illuminate\Support\Str::plural('student', $addedCount) . ' enrolled into section.');
     }
 
     // Download sample CSV roster template for section enrollment.

@@ -40,14 +40,13 @@
         </style>
     @endpush
 
+<div id="examWorkspace" class="opacity-0 pointer-events-none select-none transition-opacity duration-150">
     <!-- Top Dedicated Exam Header (Desktop & Mobile) -->
     <div class="bg-[#11422d] text-white px-6 py-4 rounded-2xl shadow-sm flex items-center justify-between mb-6">
         <div class="flex items-center gap-3">
-            <img src="{{ asset('images/quizguard-logo.webp') }}" alt="DWCC QuizGuard Logo"
-                class="w-9 h-9 rounded-xl object-cover shadow-xs shrink-0 bg-[#0f3422]">
+            <img src="{{ asset('images/quizguard-logo.webp') }}" alt="DWCC QuizGuard Logo" class="w-9 h-9 rounded-xl object-cover shadow-xs shrink-0 bg-[#0f3422]">
             <div>
-                <span class="text-xs font-black tracking-wider uppercase text-white block leading-tight">DWCC
-                    QUIZGUARD</span>
+                <span class="text-xs font-black tracking-wider uppercase text-white block leading-tight">DWCC QUIZGUARD</span>
                 <p class="text-[10px] text-emerald-200 font-semibold uppercase tracking-wider">{{ $quizTitle }} &bull;
                     {{ $subjectLabel }}</p>
             </div>
@@ -278,6 +277,7 @@
             </div>
         </div>
     </div>
+</div>
 
     <!-- ============================================================ -->
     <!-- MODAL: OFFLINE / CONNECTION LOST LOCK OVERLAY                -->
@@ -643,6 +643,14 @@
                 }
             }
 
+            // Hide exam workspace whenever required fullscreen is missing.
+            function setWorkspaceVisible(visible) {
+                const ws = document.getElementById('examWorkspace');
+                if (!ws) return;
+                ws.classList.toggle('opacity-0', !visible);
+                ws.classList.toggle('pointer-events-none', !visible);
+            }
+
             // Detect side panels, split-screen, or desktop/mobile multi-window.
             function isFullScreenOccupied() {
                 const activeTag = document.activeElement?.tagName;
@@ -650,11 +658,14 @@
                 const widthRatio = window.innerWidth / Math.max(1, window.screen.width);
                 const heightRatio = window.innerHeight / Math.max(1, window.screen.height);
 
-                if (widthRatio < 0.90) {
-                    return false;
-                }
-                if (!isTypingInput && heightRatio < 0.62) {
-                    return false;
+                if (widthRatio < 0.90) return false;
+                if (!isTypingInput && heightRatio < 0.62) return false;
+
+                if (supportsFullscreenApi && !isMobileDevice) {
+                    const fsActive = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+                    if (!fsActive || Math.abs(window.innerHeight - window.screen.height) > 50) {
+                        return false;
+                    }
                 }
                 return true;
             }
@@ -678,6 +689,7 @@
                             }
                             if (errBox) errBox.classList.add('hidden');
                             document.getElementById('enterFullscreenModal').classList.add('hidden');
+                            setWorkspaceVisible(true);
                             isMonitoringActive = true;
                         }, 300);
                     }).catch(() => {
@@ -698,6 +710,7 @@
                     }
                     if (errBox) errBox.classList.add('hidden');
                     document.getElementById('enterFullscreenModal').classList.add('hidden');
+                    setWorkspaceVisible(true);
                     isMonitoringActive = true;
                 }
             }
@@ -759,9 +772,6 @@
                 offlineFailedPings = 0;
                 document.getElementById('offlineLockModal')?.classList.add('hidden');
                 pollExamLiveStatus();
-                if (!isSubmitting && isMonitoringActive) {
-                    recordViolation('Connection lost');
-                }
             }
 
             window.addEventListener('offline', lockExamOffline);
@@ -1021,16 +1031,23 @@
                             setTimeout(() => {
                                 if (!document.fullscreenElement && !isSubmitting) {
                                     isMonitoringActive = false;
+                                    setWorkspaceVisible(false);
                                     document.getElementById('enterFullscreenModal')?.classList.remove('hidden');
+                                }else {
+                                    setWorkspaceVisible(true);
                                 }
                             }, 250);
                         })
                         .catch(() => {
                             if (!isSubmitting) {
                                 isMonitoringActive = false;
+                                setWorkspaceVisible(false);
                                 document.getElementById('enterFullscreenModal')?.classList.remove('hidden');
                             }
                         });
+                }
+                else {
+                    setWorkspaceVisible(true);
                 }
             }
 
@@ -1100,6 +1117,7 @@
 
             function handleFullscreenExitCheck() {
                 if (supportsFullscreenApi && !document.fullscreenElement && !document.webkitFullscreenElement) {
+                    setWorkspaceVisible(false);
                     recordViolation('Full-screen exit');
                 }
             }
@@ -1111,6 +1129,8 @@
             window.addEventListener('resize', () => {
                 if (!isMonitoringActive) return;
                 const inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+                const occupied = isFullScreenOccupied();
+                setWorkspaceVisible(occupied);
                 if ((!supportsFullscreenApi || inFs) && !isFullScreenOccupied()) {
                     recordViolation(isMobileDevice ? 'Mobile split-screen' : 'Side panel / Split-screen');
                 }
@@ -1169,6 +1189,7 @@
                     Boolean(document.fullscreenElement || document.webkitFullscreenElement);
 
                 if (!inFullscreen) {
+                    setWorkspaceVisible(false);
                     recordViolation('Full-screen exit');
                     return;
                 }

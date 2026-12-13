@@ -189,10 +189,10 @@
 
                     <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-1">Time Limit (min)</label>
-                            <input type="number" min="1" required name="time_limit_min" id="timeLimitInput"
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Time Limit (auto min)</label>
+                            <input type="number" min="1" required readonly name="time_limit_min" id="timeLimitInput"
                                 value="{{ old('time_limit_min', 30) }}"
-                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                                class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-slate-50 text-slate-600 cursor-not-allowed">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Per Question (sec)</label>
@@ -519,6 +519,17 @@
                 }
             }
 
+            // Compute quiz duration in minutes from open and close timestamps.
+            function syncAutoTimeLimit() {
+                if (!openAtInput || !closedAtInput || !timeLimitInput) return;
+                if (openAtInput.value && closedAtInput.value) {
+                    const diffMin = Math.round((new Date(closedAtInput.value) - new Date(openAtInput.value)) /
+                        60000);
+                    timeLimitInput.value = Math.max(1, diffMin);
+                }
+                updateSummary();
+            }
+
             // Switch between manual question builder and bank mode
             function setMode(mode) {
                 modeInput.value = mode;
@@ -611,14 +622,14 @@
                         <p class="text-[11px] font-semibold text-slate-500">Answer Choices (select the correct answer)</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             ${['A', 'B', 'C', 'D'].map(letter => `
-                                                    <label class="mc-row flex items-center gap-2 p-2 rounded-xl border ${correct === letter ? 'border-emerald-400 bg-emerald-50/50' : 'border-slate-200'}">
-                                                        <input type="radio" class="mc-radio" name="questions[${idx}][correct_radio]" value="${letter}" ${correct === letter ? 'checked' : ''}>
-                                                        <span class="text-xs font-bold text-slate-600 w-4">${letter}.</span>
-                                                        <input type="text" name="questions[${idx}][options][${letter}]" value="${escapeHtml(options[letter] || '')}"
-                                                            placeholder="Choice ${letter}${letter === 'C' || letter === 'D' ? ' (optional)' : ''}"
-                                                            class="mc-opt flex-1 bg-transparent text-xs focus:outline-none">
-                                                    </label>
-                                                `).join('')}
+                                                                <label class="mc-row flex items-center gap-2 p-2 rounded-xl border ${correct === letter ? 'border-emerald-400 bg-emerald-50/50' : 'border-slate-200'}">
+                                                                    <input type="radio" class="mc-radio" name="questions[${idx}][correct_radio]" value="${letter}" ${correct === letter ? 'checked' : ''}>
+                                                                    <span class="text-xs font-bold text-slate-600 w-4">${letter}.</span>
+                                                                    <input type="text" name="questions[${idx}][options][${letter}]" value="${escapeHtml(options[letter] || '')}"
+                                                                        placeholder="Choice ${letter}${letter === 'C' || letter === 'D' ? ' (optional)' : ''}"
+                                                                        class="mc-opt flex-1 bg-transparent text-xs focus:outline-none">
+                                                                </label>
+                                                            `).join('')}
                         </div>
                     </div>
 
@@ -789,16 +800,16 @@
                                     const displayKey = isNumericKeys ? String.fromCharCode(65 + Number(letter)) : letter;
                                     const radioVal = isNumericKeys ? text : letter;
                                     return `
-                                        <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/50 text-xs">
-                                            <input type="radio" class="bank-edit-mc-correct" name="bank_correct_radio_${qId}"
-                                                value="${escapeHtml(radioVal)}" data-numeric="${isNumericKeys ? '1' : '0'}"
-                                                ${isCorrect ? 'checked' : ''} ${disabledAttr}>
-                                            <span class="font-bold text-slate-600">${escapeHtml(displayKey)}.</span>
-                                            <input type="text" class="bank-edit-opt flex-1 bg-transparent focus:outline-none"
-                                                name="bank_questions[${qId}][options][${escapeHtml(letter)}]"
-                                                data-qidx="${idx}" data-letter="${escapeHtml(letter)}"
-                                                value="${escapeHtml(text)}" ${disabledAttr}>
-                                        </label>`;
+                                                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/50 text-xs">
+                                                        <input type="radio" class="bank-edit-mc-correct" name="bank_correct_radio_${qId}"
+                                                            value="${escapeHtml(radioVal)}" data-numeric="${isNumericKeys ? '1' : '0'}"
+                                                            ${isCorrect ? 'checked' : ''} ${disabledAttr}>
+                                                        <span class="font-bold text-slate-600">${escapeHtml(displayKey)}.</span>
+                                                        <input type="text" class="bank-edit-opt flex-1 bg-transparent focus:outline-none"
+                                                            name="bank_questions[${qId}][options][${escapeHtml(letter)}]"
+                                                            data-qidx="${idx}" data-letter="${escapeHtml(letter)}"
+                                                            value="${escapeHtml(text)}" ${disabledAttr}>
+                                                    </label>`;
                                 }).join('')}
                             </div>
                             <input type="hidden" class="bank-edit-correct-hidden"
@@ -833,19 +844,19 @@
                                 </div>
                                 <div class="flex items-center gap-2">
                                     ${included ? `
-                                                <button type="button" class="bank-toggle-edit px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-600 cursor-pointer">
-                                                    Edit
-                                                </button>
-                                                <div class="flex items-center gap-1">
-                                                    <input type="number" min="1" required
-                                                        name="bank_questions[${qId}][points]"
-                                                        data-qidx="${idx}"
-                                                        value="${q.points}"
-                                                        ${disabledAttr}
-                                                        class="bank-q-points w-14 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold text-center text-slate-800 focus:border-[#11422d] focus:outline-none">
-                                                    <span class="text-[11px] font-semibold text-slate-500">pts</span>
-                                                </div>
-                                            ` : `<span class="text-[11px] font-semibold text-slate-500">${q.points} pt${q.points > 1 ? 's' : ''}</span>`}
+                                                            <button type="button" class="bank-toggle-edit px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                                                                Edit
+                                                            </button>
+                                                            <div class="flex items-center gap-1">
+                                                                <input type="number" min="1" required
+                                                                    name="bank_questions[${qId}][points]"
+                                                                    data-qidx="${idx}"
+                                                                    value="${q.points}"
+                                                                    ${disabledAttr}
+                                                                    class="bank-q-points w-14 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold text-center text-slate-800 focus:border-[#11422d] focus:outline-none">
+                                                                <span class="text-[11px] font-semibold text-slate-500">pts</span>
+                                                            </div>
+                                                        ` : `<span class="text-[11px] font-semibold text-slate-500">${q.points} pt${q.points > 1 ? 's' : ''}</span>`}
                                 </div>
                             </div>
 
@@ -855,15 +866,15 @@
                             </div>
 
                             ${included ? `
-                                        <div class="bank-edit-mode hidden space-y-3 mt-2 pt-2 border-t border-slate-100">
-                                            <div>
-                                                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Question Prompt</label>
-                                                <textarea rows="2" class="bank-edit-text w-full border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
-                                                    name="bank_questions[${qId}][question_text]" data-qidx="${idx}" ${disabledAttr}>${escapeHtml(q.question_text)}</textarea>
-                                            </div>
-                                            ${editFieldsHtml}
-                                        </div>
-                                    ` : ''}
+                                                    <div class="bank-edit-mode hidden space-y-3 mt-2 pt-2 border-t border-slate-100">
+                                                        <div>
+                                                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Question Prompt</label>
+                                                            <textarea rows="2" class="bank-edit-text w-full border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
+                                                                name="bank_questions[${qId}][question_text]" data-qidx="${idx}" ${disabledAttr}>${escapeHtml(q.question_text)}</textarea>
+                                                        </div>
+                                                        ${editFieldsHtml}
+                                                    </div>
+                                                ` : ''}
                         </div>
                     `;
                 }).join('');
@@ -1002,9 +1013,18 @@
                 updateSummary();
             });
 
-            openAtInput?.addEventListener('change', setMinDates);
+            openAtInput?.addEventListener('change', () => {
+                setMinDates();
+                syncAutoTimeLimit();
+            });
+            openAtInput?.addEventListener('input', () => {
+                setMinDates();
+                syncAutoTimeLimit();
+            });
+            closedAtInput?.addEventListener('change', syncAutoTimeLimit);
+            closedAtInput?.addEventListener('input', syncAutoTimeLimit);
 
-            [titleInput, timeLimitInput, maxViolationInput].forEach(el => {
+            [titleInput, maxViolationInput].forEach(el => {
                 el?.addEventListener('input', updateSummary);
             });
             [allowReviewInput].forEach(el => {
@@ -1041,6 +1061,7 @@
             }
 
             setMinDates();
+            syncAutoTimeLimit();
             setMode(modeInput.value || 'manual');
         })();
     </script>

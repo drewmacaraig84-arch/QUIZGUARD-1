@@ -43,7 +43,7 @@
         $needDirectLoad = empty($resolvedReviewMap) && $historyAttempts->isNotEmpty();
 
         if ($needDirectLoad) {
-            $reviewIds = $historyAttempts->filter(fn($a) => $a->quiz && $a->quiz->allow_review)->pluck('attempt_id');
+            $reviewIds = $historyAttempts->filter(fn($a) => \App\Http\Controllers\AttemptController::canReviewAttemptAnswers($a))->pluck('attempt_id');
 
             if ($reviewIds->isNotEmpty()) {
                 $loadedAnswers = \Illuminate\Support\Facades\DB::table('student_answers')
@@ -104,7 +104,7 @@
                     'submitted_at' => $attempt->submitted_at
                         ? \Carbon\Carbon::parse($attempt->submitted_at)->format('M d, Y g:i A')
                         : '-',
-                    'allow_review' => (bool) ($attempt->quiz->allow_review ?? false),
+                    'allow_review' => \App\Http\Controllers\AttemptController::canReviewAttemptAnswers($attempt),
                     'answers' => $formattedAnswers,
                 ];
             })
@@ -260,7 +260,7 @@
                                 $transmuted = $getTransmuted($attempt);
                                 $passed = $isAttemptPassed($attempt);
                                 $violations = (int) ($attempt->violation_count ?? 0);
-                                $allowReview = (bool) ($attempt->quiz->allow_review ?? false);
+                                $allowReview = \App\Http\Controllers\AttemptController::canReviewAttemptAnswers($attempt);
                                 $submittedAt = $attempt->submitted_at
                                     ? \Carbon\Carbon::parse($attempt->submitted_at)->format('M d, Y')
                                     : 'Submitted';
@@ -301,8 +301,7 @@
                                     </div>
                                 </div>
                             @else
-                                <div
-                                    class="w-full py-4 flex items-center justify-between gap-4 text-left px-2 rounded-xl opacity-75">
+                                <div class="w-full py-4 flex items-center justify-between gap-4 text-left px-2 rounded-xl opacity-75">
                                     <div class="min-w-0">
                                         <span class="font-bold text-slate-900 text-sm block">
                                             {{ $attempt->quiz->title ?? 'Quiz Attempt' }}
@@ -313,8 +312,9 @@
                                                 class="{{ $violations === 0 ? 'text-emerald-700' : 'text-amber-700' }} font-medium">
                                                 {{ $violations }} {{ $violations === 1 ? 'violation' : 'violations' }}
                                             </span>
-                                            &bull; <span class="text-slate-400 font-semibold">Review disabled by
-                                                teacher</span>
+                                            &bull; <span class="text-slate-400 font-semibold">
+                                                        {{ ($attempt->status ?? '') === 'auto_submitted' ? 'Review unavailable (auto-submitted)' : 'Review disabled by teacher' }}
+                                                    </span>
                                             @if (($attempt->status ?? '') === 'auto_submitted')
                                                 &bull; <a
                                                     href="{{ url('/student/attempts/' . $attempt->attempt_id . '/result') }}"

@@ -31,7 +31,7 @@
             </div>
 
             <div class="flex items-center gap-2">
-                <span
+                <span id="attemptPassBadge"
                     class="px-3.5 py-1.5 rounded-full text-xs font-bold uppercase border {{ $passed ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200' }}">
                     {{ $passed ? 'Passed' : 'Failed' }}
                 </span>
@@ -47,9 +47,9 @@
         <!-- Summary KPIs -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
-                <p class="text-2xl font-black text-[#11422d] leading-tight">
+                <p id="attemptScoreText" class="text-2xl font-black text-[#11422d] leading-tight">
                     {{ $attempt->score }}/{{ $attempt->total_points }}</p>
-                <p class="text-xs text-slate-500 mt-1.5">Score ({{ $pct }}%)</p>
+                <p id="attemptPctText" class="text-xs text-slate-500 mt-1.5">Score ({{ $pct }}%)</p>
             </div>
             <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
                 <p
@@ -78,7 +78,8 @@
             <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
                 <div class="p-5 border-b border-slate-100">
                     <h2 class="text-sm font-extrabold text-slate-900">Submitted Answers</h2>
-                    <p class="text-xs text-slate-500">Detailed comparison of student answers vs answer key &mdash; click Mark Correct or Mark Wrong to override grading</p>
+                    <p class="text-xs text-slate-500">Detailed comparison of student answers vs answer key &mdash; click
+                        Mark Correct or Mark Wrong to override grading</p>
                 </div>
 
                 <div class="divide-y divide-slate-100 text-xs">
@@ -88,34 +89,41 @@
                                 <span class="font-extrabold text-[#11422d]">Question {{ $idx + 1 }} &bull;
                                     {{ $ans->points ?? 1 }} pts</span>
                                 <div class="flex items-center gap-2">
-                                    <span
+                                    <span id="ans-pill-{{ $ans->answer_id }}"
                                         class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border {{ $ans->is_correct ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200' }}">
                                         {{ $ans->is_correct ? 'Correct' : 'Wrong' }}
                                     </span>
-                                    <form method="POST" action="{{ url('/teacher/attempts/' . $attempt->attempt_id . '/answers/' . $ans->answer_id . '/toggle-grade') }}" class="inline">
+                                    <form method="POST"
+                                        action="{{ url('/teacher/attempts/' . $attempt->attempt_id . '/answers/' . $ans->answer_id . '/toggle-grade') }}"
+                                        class="toggle-grade-form inline" data-answer-id="{{ $ans->answer_id }}">
                                         @csrf
                                         @if ($ans->is_correct)
-                                            <button type="submit" class="px-2.5 py-1 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-[11px] font-bold transition cursor-pointer">
+                                            <button type="submit"
+                                                class="toggle-grade-btn px-2.5 py-1 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-[11px] font-bold transition cursor-pointer">
                                                 Mark Wrong
                                             </button>
                                         @else
-                                            <button type="submit" class="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-700 text-[11px] font-bold transition cursor-pointer">
+                                            <button type="submit"
+                                                class="toggle-grade-btn px-2.5 py-1 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-700 text-[11px] font-bold transition cursor-pointer">
                                                 Mark Correct
                                             </button>
                                         @endif
                                     </form>
                                 </div>
                             </div>
-                            
+
                             <p class="text-sm font-bold text-slate-900">{{ $ans->question_text }}</p>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                                 <div class="rounded-xl bg-slate-50 border border-slate-200/70 px-3 py-2">
                                     <span class="text-[10px] uppercase font-bold text-slate-400 block">Student Answer</span>
-                                    <span class="font-semibold text-slate-800">{{ $ans->formatted_student_answer ?? ($ans->student_answer ?: '—') }}</span>
+                                    <span
+                                        class="font-semibold text-slate-800">{{ $ans->formatted_student_answer ?? ($ans->student_answer ?: '—') }}</span>
                                 </div>
                                 <div class="rounded-xl bg-emerald-50/50 border border-emerald-200/60 px-3 py-2">
-                                    <span class="text-[10px] uppercase font-bold text-emerald-700 block">Correct Answer</span>
-                                    <span class="font-semibold text-emerald-900">{{ $ans->formatted_correct_answer ?? $ans->correct_answers }}</span>
+                                    <span class="text-[10px] uppercase font-bold text-emerald-700 block">Correct
+                                        Answer</span>
+                                    <span
+                                        class="font-semibold text-emerald-900">{{ $ans->formatted_correct_answer ?? $ans->correct_answers }}</span>
                                 </div>
                             </div>
                         </div>
@@ -164,4 +172,63 @@
             </div>
         </div>
     </div>
+    <script>
+        // Override answer grade via AJAX to preserve teacher scroll position.
+        document.querySelectorAll('.toggle-grade-form').forEach(form => {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const ansId = form.dataset.answerId;
+                const btn = form.querySelector('button[type="submit"]');
+                const csrf = form.querySelector('input[name="_token"]')?.value || '';
+                if (btn) btn.disabled = true;
+
+                fetch(form.action, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': csrf,
+                            'Accept': 'application/json',
+                        },
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (!data?.updated) return;
+
+                        const isCorrect = Number(data.is_correct) === 1;
+                        const pill = document.getElementById(`ans-pill-${ansId}`);
+                        if (pill) {
+                            pill.textContent = isCorrect ? 'Correct' : 'Wrong';
+                            pill.className =
+                                'px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ' +
+                                (isCorrect ?
+                                    'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                                    'bg-rose-50 text-rose-700 border-rose-200');
+                        }
+
+                        if (btn) {
+                            btn.textContent = isCorrect ? 'Mark Wrong' : 'Mark Correct';
+                            btn.className = isCorrect ?
+                                'px-2.5 py-1 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-[11px] font-bold transition cursor-pointer' :
+                                'px-2.5 py-1 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-700 text-[11px] font-bold transition cursor-pointer';
+                        }
+
+                        const scoreEl = document.getElementById('attemptScoreText');
+                        const pctEl = document.getElementById('attemptPctText');
+                        const passBadge = document.getElementById('attemptPassBadge');
+                        if (scoreEl) scoreEl.textContent = `${data.score}/${data.total_points}`;
+                        if (pctEl) pctEl.textContent = `Score (${data.pct}%)`;
+                        if (passBadge) {
+                            passBadge.textContent = data.passed ? 'Passed' : 'Failed';
+                            passBadge.className =
+                                'px-3.5 py-1.5 rounded-full text-xs font-bold uppercase border ' +
+                                (data.passed ?
+                                    'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                                    'bg-rose-50 text-rose-700 border-rose-200');
+                        }
+                    })
+                    .finally(() => {
+                        if (btn) btn.disabled = false;
+                    });
+            });
+        });
+    </script>
 @endsection

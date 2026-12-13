@@ -19,7 +19,7 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                     </svg>
                 </span>
-                <input type="text" id="liveStudentSearch" oninput="renderLiveStudents()" placeholder="Search student ID..."
+                <input type="text" id="liveStudentSearch" oninput="renderLiveStudents()" placeholder="Search student last name..."
                     class="w-full bg-white text-xs text-slate-700 pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#11422d] focus:outline-none transition shadow-xs">
             </div>
 
@@ -160,7 +160,7 @@
             <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
                 <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-sm font-extrabold text-slate-900">Live Students (By Student ID)</h2>
+                        <h2 class="text-sm font-extrabold text-slate-900">Live Students</h2>
                         <p class="text-[11px] text-slate-400 mt-0.5">Updates automatically every 3 seconds as students answer</p>
                     </div>
 
@@ -181,7 +181,7 @@
                     <table class="w-full text-left text-xs text-slate-600">
                         <thead class="bg-slate-50/70 border-b border-slate-100 text-[11px] font-semibold text-slate-400">
                             <tr>
-                                <th class="px-5 py-3">Student ID</th>
+                                <th class="px-5 py-3">Student</th>
                                 <th class="px-4 py-3">Progress</th>
                                 <th class="px-4 py-3">Correct</th>
                                 <th class="px-4 py-3">Violations</th>
@@ -382,33 +382,33 @@
             if (activeTab === 'flagged') {
                 list = list.filter(s => s.violations > 0);
             } else if (activeTab === 'top') {
-                list = list.filter(s => s.correct !== null).sort((a, b) => b.correct - a.correct || b.answered - a
-                .answered);
+                list = list.filter(s => s.correct !== null).sort((a, b) => (b.score ?? b.correct) - (a.score ?? a.correct));
             }
 
             if (query) {
-                list = list.filter(s => String(s.student_id_num).toLowerCase().includes(query));
+                list = list.filter(s => String(s.student_name).toLowerCase().includes(query));
             }
 
             const tbody = document.getElementById('liveStudentsTbody');
             if (!list.length) {
-                tbody.innerHTML =
-                    '<tr><td colspan="5" class="px-5 py-10 text-center text-slate-400">No students match this filter.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="5" class="px-5 py-10 text-center text-slate-400">No students match this filter.</td></tr>';
                 return;
             }
 
             tbody.innerHTML = list.map(s => {
                 const pct = totalQuestions > 0 ? Math.min(100, Math.round((s.answered / totalQuestions) * 100)) : 0;
-                const correctLabel = s.correct !== null ? `${s.correct}/${Math.max(s.answered, s.correct)}` : '-';
+                const correctLabel = s.correct !== null
+                    ? `${s.correct}/${totalQuestions} (${s.score}/${s.total_points} pts)`
+                    : '—';
                 const avatarTone = avatarToneForStatus(s.status);
                 return `
                     <tr class="hover:bg-slate-50/60 transition">
                         <td class="px-5 py-3.5">
                             <div class="flex items-center gap-3">
                                 <div class="w-8 h-8 rounded-full ${avatarTone} font-bold text-[11px] flex items-center justify-center shrink-0">
-                                    #${escapeHtml(s.avatar_code)}
+                                    ${escapeHtml(s.avatar_code)}
                                 </div>
-                                <span class="font-bold text-slate-900 whitespace-nowrap">ID: ${escapeHtml(s.student_id_num)}</span>
+                                <span class="font-bold text-slate-900 whitespace-nowrap">${escapeHtml(s.student_name)}</span>
                             </div>
                         </td>
                         <td class="px-4 py-3.5 min-w-[130px]">
@@ -417,7 +417,7 @@
                                 <div class="h-full ${progressBarColor(s.status)} rounded-full transition-all" style="width: ${pct}%"></div>
                             </div>
                         </td>
-                        <td class="px-4 py-3.5 font-bold text-slate-800">${correctLabel}</td>
+                        <td class="px-4 py-3.5 font-bold text-slate-800 whitespace-nowrap">${correctLabel}</td>
                         <td class="px-4 py-3.5 whitespace-nowrap">${violationPillHtml(s.violations, s.status)}</td>
                         <td class="px-5 py-3.5">${statusBadgeHtml(s.status)}</td>
                     </tr>
@@ -428,7 +428,7 @@
         function renderLeaderboardAndFeed() {
             const top = [...(livePayload.students || [])]
                 .filter(s => s.correct !== null)
-                .sort((a, b) => b.correct - a.correct || b.answered - a.answered)
+                .sort((a, b) => (b.score ?? b.correct) - (a.score ?? a.correct) || b.correct - a.correct)
                 .slice(0, 5);
 
             const rankColors = [
@@ -440,8 +440,7 @@
 
             const leaderboardEl = document.getElementById('liveLeaderboardList');
             if (!top.length) {
-                leaderboardEl.innerHTML =
-                '<p class="py-6 text-center text-xs text-slate-400">No answers submitted yet.</p>';
+                leaderboardEl.innerHTML = '<p class="py-6 text-center text-xs text-slate-400">Waiting for student submissions.</p>';
             } else {
                 leaderboardEl.innerHTML = top.map((s, idx) => `
                     <div class="py-3 flex items-center justify-between gap-3">
@@ -451,15 +450,15 @@
                             </span>
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2">
-                                    <p class="text-xs font-bold text-slate-900 truncate">ID: ${escapeHtml(s.student_id_num)}</p>
+                                    <p class="text-xs font-bold text-slate-900 truncate">${escapeHtml(s.student_name)}</p>
                                     ${s.violations > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/70 shrink-0">${s.violations} violation${s.violations > 1 ? 's' : ''}</span>` : ''}
                                 </div>
                                 <p class="text-[11px] text-slate-400 truncate">${escapeHtml(s.sub_label)}</p>
                             </div>
                         </div>
                         <div class="text-right shrink-0">
-                            <p class="text-xs font-extrabold text-slate-900">${s.correct}/${s.status === 'submitted' || s.status === 'auto_submitted' ? totalQuestions : Math.max(s.answered, s.correct)}</p>
-                            <p class="text-[10px] text-slate-400">correct</p>
+                            <p class="text-xs font-extrabold text-slate-900">${s.score}/${s.total_points} pts</p>
+                            <p class="text-[10px] text-slate-400">${s.correct}/${totalQuestions} correct</p>
                         </div>
                     </div>
                 `).join('');
@@ -474,10 +473,10 @@
                     <div class="py-3 flex items-start justify-between gap-3">
                         <div class="flex items-start gap-2.5 min-w-0">
                             <div class="w-7 h-7 rounded-full ${v.auto_submitted ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'} font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
-                                #${escapeHtml(v.avatar_code)}
+                                ${escapeHtml(v.avatar_code)}
                             </div>
                             <div class="min-w-0">
-                                <p class="text-xs font-bold text-slate-900 truncate">ID: ${escapeHtml(v.student_id_num)}</p>
+                                <p class="text-xs font-bold text-slate-900 truncate">${escapeHtml(v.student_name)}</p>
                                 <p class="text-[11px] ${v.auto_submitted ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${escapeHtml(v.detail)}</p>
                             </div>
                         </div>

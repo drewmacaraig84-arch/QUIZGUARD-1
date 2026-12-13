@@ -60,6 +60,7 @@ Route::middleware(['auth', 'role:teacher'])->group(function () {
     Route::post('/teacher/question-banks', [QuestionBankController::class, 'store']);
     Route::post('/teacher/question-banks/{id}/archive', [QuestionBankController::class, 'archive']);
     Route::post('/teacher/question-banks/{id}/activate', [QuestionBankController::class, 'activate']);
+    Route::get('/teacher/question-banks/template/{format}', [QuestionBankController::class, 'downloadTemplate']);
     Route::get('/teacher/question-banks/{id}', [QuestionBankController::class, 'show']);
 
     // Quizzes
